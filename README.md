@@ -1,0 +1,40 @@
+# Fluydra
+
+App web (PWA), no estilo dos painéis de desempenho, que transforma os dados do Apple Watch em **Sono, Recuperação e Esforço**, com Monitor de Saúde, Monitor de Estresse, Idade Fluydra, Diário de hábitos e um Coach com dicas. Tudo é calculado no próprio aparelho: nenhum dado de saúde sai do iPhone.
+
+## Telas
+
+- **Início:** três mostradores (Sono %, Recuperação %, Esforço 0–21), esforço sugerido para o dia, plano de sono para a noite (Pico 100%, Desempenho 85% e Mínimo 70%, com horário de deitar), monitor de estresse 0–3, atividade e Coach. Tocar num mostrador abre o detalhe com gráficos de 7, 30 e 90 dias.
+- **Saúde:** Idade Fluydra e ritmo de envelhecimento, com o peso de cada hábito em anos; Monitor de Saúde (FC de repouso, HRV, respiração, oxigênio e temperatura do pulso dentro ou fora da *sua* faixa); VO₂ máx.
+- **Diário:** perguntas de sim/não sobre o dia (álcool, café tarde, tela na cama, treino…) e o efeito de cada hábito na sua recuperação.
+- **Mais:** ajustes (meta de sono, nascimento, horário de acordar, FC máxima), guia do Atalho, respiração guiada, exportar para o Helyx e CSV, backup e restauração, dados de exemplo.
+
+## Como os dados chegam
+
+Um **Atalho** do iPhone lê o app Saúde, monta linhas `TIPO|início|fim|valor`, copia tudo e abre o Fluydra em `.../#importar`; no Fluydra, um toque em **Colar e importar**. Tipos aceitos: `HRV`, `FCR`, `SONO`, `FC`, `RESP`, `SPO2`, `TEMP`, `VO2`, `PASSOS`, `ENERGIA`, `EXERCICIO`. O passo a passo está em **Mais → Configurar o Atalho**.
+
+## Cálculos
+
+| Medida | Como |
+|---|---|
+| **Sono %** | horas dormidas ÷ necessidade da noite (meta + metade da dívida dos últimos 3 dias + ajuste pelo esforço do dia anterior) |
+| **Recuperação %** | HRV durante o sono (50%), FC de repouso (25%) e sono (25%), contra a sua média de 30 dias |
+| **Esforço 0–21** | carga cardíaca (TRIMP) a partir da FC e da FC máxima; sem FC, usa as calorias ativas |
+| **Estresse 0–3** | HRV abaixo e FC de repouso acima do seu normal |
+| **Idade Fluydra** | estimativa simplificada: horas e regularidade do sono, FC de repouso, passos, VO₂ máx., minutos de atividade moderada e intensa |
+| **Monitor de Saúde** | cada vital comparado com a sua faixa (média ± 2 desvios, 30 dias) |
+
+> O Fluydra não é um dispositivo médico.
+
+## Publicar (GitHub Pages)
+
+1. O código fica no repositório `almircs/fluydra`, branch `main`.
+2. Em **Settings → Pages → Build and deployment**, escolha **GitHub Actions**.
+3. A cada push, o workflow roda os testes e publica em `https://almircs.github.io/fluydra/`.
+
+## Rodar localmente
+
+```bash
+python3 -m http.server 8000   # abra http://localhost:8000
+node tests/teste-core.js      # testes dos cálculos
+```

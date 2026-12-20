@@ -1,0 +1,106 @@
+// Testes simples dos cálculos do Fluydra: node tests/teste-core.js
+const assert = require('assert');
+const C = require('../core.js');
+let ok = 0;
+const t = (nome, fn) => { fn(); ok++; console.log('✓', nome); };
+
+t('lê formatos de data e número do iPhone em português', () => {
+  const { amostras, ignoradas } = C.lerTexto([
+    'HRV|20 de dez. de 2026 03:12|20 de dez. de 2026 03:12|45,3 ms',
+    'SONO|19/12/2026 23:10|20/12/2026 01:00|Núcleo',
+    'FCR|2026-12-20T09:00:00-03:00|2026-12-20T09:00:00-03:00|58 bpm',
+    'linha qualquer',
+  ].join('\n'));
+  assert.strictEqual(amostras.length, 3);
+  assert.strictEqual(ignoradas, 1);
+  assert.strictEqual(amostras[0][3], 45.3);
+  assert.strictEqual(amostras[1][3], 'essencial');
+});
+
+t('estágios em português e inglês', () => {
+  assert.strictEqual(C.estagioDe('Profundo'), 'profundo');
+  assert.strictEqual(C.estagioDe('Deep'), 'profundo');
+  assert.strictEqual(C.estagioDe('REM'), 'rem');
+  assert.strictEqual(C.estagioDe('Essencial'), 'essencial');
+  assert.strictEqual(C.estagioDe('Acordado'), 'acordado');
+  assert.strictEqual(C.estagioDe('Na Cama'), 'nacama');
+});
+
+t('não duplica ao importar duas vezes', () => {
+  const { amostras } = C.lerTexto(C.exemplo(10));
+  const a = C.mesclar([], amostras);
+  const b = C.mesclar(a, amostras);
+  assert.strictEqual(a.length, b.length);
+});
+
+t('sono sobreposto (iPhone + Watch) não conta em dobro', () => {
+  const txt = [
+    'SONO|2026-12-19T23:00:00-03:00|2026-12-20T07:00:00-03:00|Dormindo',
+    'SONO|2026-12-19T23:30:00-03:00|2026-12-20T06:30:00-03:00|Dormindo',
+  ].join('\n');
+  const d = C.resumirDias(C.lerTexto(txt).amostras);
+  const k = Object.keys(d)[0];
+  assert.strictEqual(d[k].sono.minutos, 480);
+});
+
+t('acordado no meio da noite é descontado', () => {
+  const txt = [
+    'SONO|2026-12-19T23:00:00-03:00|2026-12-20T03:00:00-03:00|Essencial',
+    'SONO|2026-12-20T03:00:00-03:00|2026-12-20T03:30:00-03:00|Acordado',
+    'SONO|2026-12-20T03:30:00-03:00|2026-12-20T07:00:00-03:00|REM',
+  ].join('\n');
+  const d = Object.values(C.resumirDias(C.lerTexto(txt).amostras))[0];
+  assert.strictEqual(d.sono.minutos, 450);
+  assert.strictEqual(d.sono.acordado, 30);
+});
+
+t('notas entre 0 e 100 e dias ruins com recuperação menor', () => {
+  const dias = C.resumirDias(C.mesclar([], C.lerTexto(C.exemplo(45)).amostras));
+  const ks = Object.keys(dias).sort();
+  const notas = ks.slice(10).map((k) => C.avaliarDia(dias, k, { metaSono: 8 }));
+  for (const r of notas) for (const x of [r.sono, r.recuperacao, r.estresse]) if (x) assert.ok(x.nota >= 0 && x.nota <= 100);
+  // nos dados de exemplo, ontem e anteontem são dias de cansaço
+  const ruim = C.avaliarDia(dias, ks[ks.length - 2], { metaSono: 8 });
+  const media = notas.reduce((a, r) => a + (r.recuperacao?.nota || 0), 0) / notas.length;
+  assert.ok(ruim.recuperacao.nota < media, 'dia cansado deve ter recuperação abaixo da média');
+  assert.ok(ruim.estresse.nota > 50);
+});
+
+t('primeiros dias ficam em calibração', () => {
+  const dias = C.resumirDias(C.lerTexto(C.exemplo(45)).amostras);
+  const ks = Object.keys(dias).sort();
+  assert.ok(C.avaliarDia(dias, ks[1], {}).calibrando);
+});
+
+t('exportação para o Helyx', () => {
+  const dias = C.resumirDias(C.lerTexto(C.exemplo(20)).amostras);
+  const ex = C.exportarHelyx(dias, { metaSono: 8 });
+  assert.strictEqual(ex.formato, 'fluydra-helyx-v1');
+  assert.strictEqual(ex.dias.length, Object.keys(dias).length);
+});
+
+t('esforço 0–21, plano de sono, monitor e idade', () => {
+  const dias = C.resumirDias(C.mesclar([], C.lerTexto(C.exemplo(45)).amostras));
+  const ks = Object.keys(dias).sort();
+  const cfg = { metaSono: 8, nascimento: '1970-06-15' };
+  const e = C.esforco(dias, ks[ks.length - 3], cfg);
+  assert.ok(e && e.valor >= 0 && e.valor <= 21, 'esforço');
+  const p = C.planoSono(dias, ks[ks.length - 1], cfg);
+  assert.strictEqual(p.opcoes.length, 3);
+  const m = C.monitorSaude(dias, ks[ks.length - 2]);
+  assert.strictEqual(m.length, 5);
+  assert.ok(m.some((v) => v.status === 'fora'), 'temperatura alterada no exemplo deve aparecer fora da faixa');
+  const iv = C.idadeFluydra(dias, ks[ks.length - 1], cfg);
+  assert.ok(iv.idadeFluydra > 30 && iv.idadeFluydra < 80, 'idade fluydra');
+  assert.ok(iv.fatores.length >= 5);
+});
+
+t('diário mostra efeito do hábito', () => {
+  const dias = C.resumirDias(C.lerTexto(C.exemplo(45)).amostras);
+  const ks = Object.keys(dias).sort().slice(8);
+  const diario = {}; ks.forEach((k, i) => (diario[k] = { alcool: i % 3 === 0 }));
+  const ef = C.efeitosDiario(dias, diario, {}).find((x) => x.k === 'alcool');
+  assert.ok(Number.isFinite(ef.dif));
+});
+
+console.log(`\n${ok} testes passaram`);

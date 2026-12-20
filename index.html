@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fluydra</title>
+<meta name="theme-color" content="#101518">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fluydra">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><img src="icons/icon.svg" alt="" width="26" height="26"><span>FLUYDRA</span></div>
+  <div class="pilula-data">
+    <button id="diaAnterior" aria-label="Dia anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <span id="diaTitulo">HOJE</span>
+    <button id="diaSeguinte" aria-label="Dia seguinte"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <button class="btn-icone" id="btnImportarTopo" title="Importar do Atalho" aria-label="Importar do Atalho">
+    <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>
+  </button>
+</header>
+
+<main>
+  <section id="tela-inicio" class="tela ativa"></section>
+  <section id="tela-saude" class="tela"></section>
+  <section id="tela-diario" class="tela"></section>
+  <section id="tela-mais" class="tela"></section>
+</main>
+
+<!-- Tela cheia: detalhes (Sono, Recuperação, Esforço, Estresse) e guia do Atalho -->
+<section id="sobreposta" class="sobreposta" hidden>
+  <header class="sob-topo">
+    <button class="btn-icone" id="sobVoltar" aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <h1 id="sobTitulo"></h1>
+    <span style="width:40px"></span>
+  </header>
+  <div id="sobConteudo" class="sob-conteudo"></div>
+</section>
+
+<!-- Respiração guiada -->
+<section id="respirar" class="respirar" hidden>
+  <button class="btn-icone fechar" id="respFechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="resp-circulo" id="respCirculo"><span id="respTexto">Pronto?</span></div>
+  <div class="resp-info" id="respInfo">Inspire 4 s · expire 6 s</div>
+  <div class="segmentado" id="respDur"><button data-min="1">1 min</button><button data-min="3" class="ativo">3 min</button><button data-min="5">5 min</button></div>
+  <button class="btn largo" id="respIniciar">Começar</button>
+</section>
+
+<nav class="abas">
+  <button data-tela="inicio" class="ativo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Início</button>
+  <button data-tela="saude"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6C19 16.5 12 21 12 21z"/></svg>Saúde</button>
+  <button data-tela="diario"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6"/></svg>Diário</button>
+  <button data-tela="mais"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Mais</button>
+</nav>
+
+<dialog id="dlgImportar">
+  <form method="dialog" class="dlg">
+    <h2>Importar dados do Atalho</h2>
+    <p class="sub">O Atalho já copiou os dados. Toque em <b>Colar e importar</b> e confirme “Colar” se o iPhone pedir.</p>
+    <button type="button" class="btn largo" id="btnColar">Colar e importar</button>
+    <details>
+      <summary>Colar manualmente</summary>
+      <textarea id="txtImportar" rows="6" placeholder="HRV|2026-12-20T03:10:00-03:00|2026-12-20T03:10:00-03:00|42 ms"></textarea>
+      <button type="button" class="btn sec largo" id="btnImportarTexto">Importar texto</button>
+    </details>
+    <div id="resultadoImportar" class="sub"></div>
+    <button class="btn sec largo" value="fechar">Fechar</button>
+  </form>
+</dialog>
+
+<input type="file" id="arquivo" accept=".json,.txt,.csv,text/plain,application/json" hidden>
+<div id="tooltip" class="tooltip" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
