@@ -442,14 +442,16 @@
   }
 
   /** Dados de exemplo (para testar sem o relógio). */
-  function exemplo(nDias = 45, hoje = new Date()) {
-    let semente = 7;
+  function exemplo(nDias = 45, hoje = new Date(), opc = {}) {
+    // opc.soHoje + opc.semente: gera só o último dia a partir do estado do sorteio (usado para achar exemplos misturados)
+    let semente = opc.soHoje ? opc.semente : 7;
     const rnd = () => ((semente = (semente * 16807) % 2147483647) / 2147483647);
     const g = () => (rnd() + rnd() + rnd() - 1.5) * 1.15;
     const L = [];
     const iso = (ms) => new Date(ms).toISOString();
     const base = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
-    for (let i = nDias - 1; i >= 0; i--) {
+    for (let i = opc.soHoje ? 0 : nDias - 1; i >= 0; i--) {
+      if (i === 0 && opc.capturar) opc.capturar.semente = semente;
       const dia = base - i * DIA;
       const cansado = i === 2 || i === 1 || i === 9;
       const deitar = dia - 60 * 60000 * (1.3 + g() * 0.6 + (cansado ? -1 : 0)); // ~22:40
@@ -811,7 +813,34 @@
     return { antes: bloco(-n, -1), depois: bloco(1, n) };
   }
 
-  const api = { cargaTreino, resumoCampo, serieMensal, descobertas, metas, efeitoPeriodo, nomeTreino, EXTRAS, esforco, necessidadeSono, planoSono, monitorSaude, idadeFluydra, efeitosDiario, HABITOS, idadeDe, lerTexto, mesclar, resumirDias, linhaDeBase, avaliarDia, serie, exportarHelyx, exemplo, chaveDia, somaDias, diaParaMs, hm, horaTexto, minDesde18, estagioDe, lerData, lerNumero };
+  // ---------- Dados de exemplo: encontrar e remover (mesmo os já misturados) ----------
+  // Os dados de exemplo são sempre os mesmos para a data em que foram gerados; testa as datas recentes.
+  function separarExemplo(amostras, diasAtras = 120) {
+    const chaves = new Set(amostras.map((a) => a.join('|')));
+    const remover = new Set();
+    const hoje0 = new Date(); hoje0.setHours(23, 59, 0, 0); // fim do dia: cobre todos os horários do dia gerado
+    for (let i = 0; i <= diasAtras; i++) {
+      const dt = new Date(hoje0.getTime() - i * DIA);
+      const gerado = lerTexto(exemplo(45, dt)).amostras.map((a) => a.join('|'));
+      let iguais = 0; for (const g of gerado) if (chaves.has(g)) iguais++;
+      if (iguais >= 100) {
+        for (const g of gerado) if (chaves.has(g)) remover.add(g);
+        // o último dia do exemplo depende do horário em que foi gerado: testa os horários (de 10 em 10 min)
+        const base = new Date(dt); base.setHours(0, 0, 0, 0);
+        let melhor = null, mx = 0;
+        const cap = {}; exemplo(45, dt, { capturar: cap }); // estado do sorteio no início do último dia
+        for (let m = 0; m < 1440; m += 10) {
+          const g2 = lerTexto(exemplo(45, new Date(base.getTime() + (m + 5) * 60000), { soHoje: true, semente: cap.semente })).amostras.map((a) => a.join('|'));
+          let c = 0; for (const g of g2) if (chaves.has(g) && !remover.has(g)) c++;
+          if (c > mx) { mx = c; melhor = g2; }
+        }
+        if (melhor) for (const g of melhor) if (chaves.has(g)) remover.add(g);
+      }
+    }
+    return { amostras: amostras.filter((a) => !remover.has(a.join('|'))), removidas: remover.size };
+  }
+
+  const api = { separarExemplo, cargaTreino, resumoCampo, serieMensal, descobertas, metas, efeitoPeriodo, nomeTreino, EXTRAS, esforco, necessidadeSono, planoSono, monitorSaude, idadeFluydra, efeitosDiario, HABITOS, idadeDe, lerTexto, mesclar, resumirDias, linhaDeBase, avaliarDia, serie, exportarHelyx, exemplo, chaveDia, somaDias, diaParaMs, hm, horaTexto, minDesde18, estagioDe, lerData, lerNumero };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FluydraCore = api;
 })(typeof window !== 'undefined' ? window : this);

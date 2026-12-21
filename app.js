@@ -77,6 +77,33 @@
   $('#diaAnterior').addEventListener('click', () => { const ant = Object.keys(dias).sort().filter((k) => k < diaAtual).pop(); diaAtual = ant || C.somaDias(diaAtual, -1); desenhar(); });
   $('#diaSeguinte').addEventListener('click', () => { diaAtual = C.somaDias(diaAtual, 1); desenhar(); });
 
+  // ---------- dados de exemplo ----------
+  let _exChk = { n: -1, v: false };
+  let _exAgendado = false;
+  function exemploMisturado() {
+    // verifica depois de desenhar a tela (leva um instante) e redesenha só se achar algo
+    if (_exChk.n !== estado.amostras.length && !_exAgendado) {
+      _exAgendado = true;
+      setTimeout(() => {
+        _exAgendado = false;
+        let v = false;
+        if (estado.amostras.length) { const r = C.separarExemplo(estado.amostras, 45); v = r.removidas > 0 && r.amostras.length > 0; }
+        const mudou = v !== _exChk.v;
+        _exChk = { n: estado.amostras.length, v };
+        if (mudou && telaAtual === 'inicio') desenhar();
+      }, 400);
+    }
+    return _exChk.v;
+  }
+  function limparExemplo() {
+    const r = C.separarExemplo(estado.amostras);
+    if (!r.removidas) return aviso('Nenhum dado de exemplo encontrado.');
+    estado.amostras = r.amostras;
+    _exChk = { n: r.amostras.length, v: false };
+    salvar(); diaAtual = null; recalcular(); desenhar();
+    aviso(`✓ ${r.removidas.toLocaleString('pt-BR')} registros de exemplo removidos`);
+  }
+
   // ---------- metas ----------
   const metasCfg = () => estado.cfg;
 
@@ -548,6 +575,9 @@
         <table><thead><tr><th>Medida</th><th>Hoje</th><th>Ref.<br>geral</th><th>Sua<br>faixa</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
         <p class="sub" style="margin:8px 0 0">Ref. geral: adultos em repouso. Sua faixa: seus últimos 30 dias. HRV e temperatura do pulso não têm uma faixa geral útil, por isso vale a sua. FC de repouso abaixo de 60 é comum em pessoas muito ativas.</p></div>`;
     }
+    if (exemploMisturado()) h += `<div class="cartao aviso-sono"><div class="rot-maiusc">Dados de exemplo misturados</div>
+      <p style="margin:6px 0 8px">Este aparelho tem dados de exemplo junto com os seus. Eles alteram as médias, as notas e as faixas.</p>
+      <button class="btn largo" data-acao="limparExemplo">Remover dados de exemplo</button></div>`;
     {
       let noites = 0, comDados = 0;
       for (let i = 0; i < 14; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x) { comDados++; if (x.sono) noites++; } }
@@ -952,6 +982,7 @@
         <button class="bloco" data-acao="restaurar"><span class="ico">⤒</span>Restaurar backup</button>
         <button class="bloco" data-acao="arquivo"><span class="ico">📄</span>Importar arquivo (.zip do Saúde)</button>
         <button class="bloco" data-acao="exemplo"><span class="ico">✦</span>Dados de exemplo</button>
+        <button class="bloco" data-acao="limparExemplo"><span class="ico">⌫</span>Remover dados de exemplo</button>
         <button class="bloco perigo" data-acao="apagar"><span class="ico">✕</span>Apagar tudo</button>
       </div>
       <div class="cartao sub">${estado.amostras.length ? `${estado.amostras.length.toLocaleString('pt-BR')} registros · ${ks.length} dias (${fmtData(ks[0], { day: '2-digit', month: '2-digit', year: 'numeric' })} a ${fmtData(ks[ks.length - 1], { day: '2-digit', month: '2-digit', year: 'numeric' })})${estado.ultimaImportacao ? `<br>Última importação: ${new Date(estado.ultimaImportacao).toLocaleString('pt-BR')}` : ''}` : 'Nenhum dado ainda.'}<br>Os dados ficam só neste aparelho, neste navegador. Faça backup de vez em quando.</div>
@@ -987,6 +1018,7 @@
     else if (acao === 'relatorio') { if (!semDados()) abrirDetalhe('relatorio'); }
     else if (acao === 'tendencias') { if (!semDados()) abrirDetalhe('tendencias'); }
     else if (acao === 'imprimir') window.print();
+    else if (acao === 'limparExemplo') limparExemplo();
     else if (acao === 'importarHelyx') $('#arquivo').click();
     else if (acao === 'importar') abrirImportar();
     else if (acao === 'respirar') abrirRespirar();
@@ -1032,6 +1064,7 @@
     try {
       const j = JSON.parse(t);
       if (!['fluydra-backup-v1', 'vytal-backup-v1'].includes(j.formato) || !Array.isArray(j.amostras)) return { erro: 'Este arquivo não é um backup do Fluydra.' };
+      if (estado.amostras.length && !confirm('Restaurar o backup SUBSTITUI todos os dados deste aparelho pelos do arquivo. Continuar?')) return { erro: 'Restauração cancelada.' };
       estado = { amostras: j.amostras, cfg: Object.assign({ metaSono: 8 }, j.cfg), diario: j.diario || {}, ultimaImportacao: j.ultimaImportacao || null };
       salvar(); diaAtual = null; recalcular(); desenhar();
       return { ok: `backup restaurado (${j.amostras.length} registros)` };
@@ -1082,7 +1115,7 @@
   }
 
   function carregarExemplo() {
-    if (estado.amostras.length && !confirm('Isso mistura dados de exemplo com os seus. Continuar?')) return;
+    if (estado.amostras.length && !confirm('Isso MISTURA dados inventados com os seus e altera as notas. Para tirar depois, use "Remover dados de exemplo". Continuar?')) return;
     importarTexto(C.exemplo(45));
     // diário de exemplo para mostrar os efeitos
     const ks = Object.keys(dias).sort().slice(-30);

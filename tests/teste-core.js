@@ -169,4 +169,13 @@ t('metas, carga de treino e tendência mensal', () => {
   assert.strictEqual(s.length, 2);
 });
 
+t('remove dados de exemplo misturados com dados reais', () => {
+  const reais = C.lerTexto('FCR|2026-12-01T09:07:41-03:00|2026-12-01T09:07:41-03:00|61\nHRV|2026-12-01T03:12:09-03:00|2026-12-01T03:12:09-03:00|38.4').amostras;
+  const ex = C.lerTexto(C.exemplo(45, new Date(Date.now() - 3 * 86400000))).amostras;
+  const tudo = C.mesclar(reais, ex, 3000);
+  const r = C.separarExemplo(tudo);
+  assert.strictEqual(r.amostras.length, 2);
+  assert.ok(r.removidas > 100);
+});
+
 console.log(`\n${ok} testes passaram`);
