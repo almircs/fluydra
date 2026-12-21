@@ -104,6 +104,16 @@
     aviso(`✓ ${r.removidas.toLocaleString('pt-BR')} registros de exemplo removidos`);
   }
 
+  // ---------- forçar atualização (não apaga os dados) ----------
+  async function atualizarApp() {
+    aviso('Buscando a versão mais nova…');
+    try {
+      if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    } catch (_) {}
+    location.replace(location.pathname + '?atualizado=' + Date.now());
+  }
+
   // ---------- metas ----------
   const metasCfg = () => estado.cfg;
 
@@ -982,6 +992,7 @@
         <button class="bloco" data-acao="restaurar"><span class="ico">⤒</span>Restaurar backup</button>
         <button class="bloco" data-acao="arquivo"><span class="ico">📄</span>Importar arquivo (.zip do Saúde)</button>
         <button class="bloco" data-acao="exemplo"><span class="ico">✦</span>Dados de exemplo</button>
+        <button class="bloco" data-acao="atualizarApp"><span class="ico">⟳</span>Buscar atualização do app</button>
         <button class="bloco" data-acao="limparExemplo"><span class="ico">⌫</span>Remover dados de exemplo</button>
         <button class="bloco perigo" data-acao="apagar"><span class="ico">✕</span>Apagar tudo</button>
       </div>
@@ -1020,6 +1031,7 @@
     else if (acao === 'tendencias') { if (!semDados()) abrirDetalhe('tendencias'); }
     else if (acao === 'imprimir') window.print();
     else if (acao === 'limparExemplo') limparExemplo();
+    else if (acao === 'atualizarApp') atualizarApp();
     else if (acao === 'importarHelyx') $('#arquivo').click();
     else if (acao === 'importar') abrirImportar();
     else if (acao === 'respirar') abrirRespirar();
