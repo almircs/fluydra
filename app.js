@@ -76,6 +76,20 @@
   $('#diaAnterior').addEventListener('click', () => { const ant = Object.keys(dias).sort().filter((k) => k < diaAtual).pop(); diaAtual = ant || C.somaDias(diaAtual, -1); desenhar(); });
   $('#diaSeguinte').addEventListener('click', () => { diaAtual = C.somaDias(diaAtual, 1); desenhar(); });
 
+  // ---------- valores de referência ----------
+  // Faixas gerais para adultos em repouso. HRV e temperatura do pulso não têm faixa geral útil: valem a sua faixa pessoal.
+  const REF = {
+    fcRepouso: { txt: '60–100', min: 60, max: 100, nota: 'Atletas e pessoas muito ativas podem ficar abaixo de 60.' },
+    hrv: { txt: 'pessoal', nota: 'Varia muito com a idade e de pessoa para pessoa: compare com a sua faixa.' },
+    respiracao: { txt: '12–20', min: 12, max: 20 },
+    oxigenio: { txt: '95–100', min: 95, max: 100 },
+    temperatura: { txt: 'pessoal', nota: 'O relógio mede a pele do pulso; vale a variação em relação ao seu normal.' },
+  };
+  const fmtV = (v, casas) => (Number.isFinite(v) ? (casas ? v.toFixed(casas).replace('.', ',') : Math.round(v)) : '--');
+  const faixaTxt = (m) => (m.faixa ? `${fmtV(m.faixa[0], m.casas)}–${fmtV(m.faixa[1], m.casas)}` : '—');
+  const foraGeral = (k, v) => { const r = REF[k]; return r && r.min !== undefined && Number.isFinite(v) && (v < r.min || v > r.max); };
+  function refSono() { const i = C.idadeDe(estado.cfg, diaAtual); return i && i >= 65 ? '7–8 h' : '7–9 h'; }
+
   // ---------- painel holográfico (tema Holo) ----------
   const CORPO = 'M92,70 L72,77 Q60,81 57,95 L49,150 L41,204 Q39,214 45,216 L51,214 L59,160 L67,119 L70,152 L68,206 L72,262 L74,330 L72,371 Q71,381 80,381 L90,381 L93,372 L95,300 L98,240 L100,233 L102,240 L105,300 L107,372 L110,381 L120,381 Q129,381 128,371 L126,330 L128,262 L132,206 L130,152 L133,119 L141,160 L149,214 L155,216 Q161,214 159,204 L151,150 L143,95 Q140,81 128,77 L108,70 L108,60 L92,60 Z';
   function painelHolo(r) {
@@ -86,8 +100,10 @@
       if (!m) return '';
       const ok = Number.isFinite(m.valor);
       const val = ok ? (m.casas ? m.valor.toFixed(m.casas).replace('.', ',') : Math.round(m.valor)) : '--';
-      const st = m.status === 'fora' ? 'fora' : m.status === 'normal' ? 'ok' : '';
-      return `<div class="holo-chip ${pos} ${st}"><span>${m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'SpO₂').replace('Temperatura do pulso', 'Temp. pulso')}</span><b>${val}<small>${ok ? m.un : ''}</small></b></div>`;
+      const st = m.status === 'fora' || foraGeral(m.k, m.valor) ? 'fora' : m.status === 'normal' ? 'ok' : '';
+      const ref = REF[m.k];
+      return `<div class="holo-chip ${pos} ${st}"><span>${m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'SpO₂').replace('Temperatura do pulso', 'Temp. pulso')}</span><b>${val}<small>${ok ? m.un : ''}</small></b>
+        <em>${ref && ref.min !== undefined ? `ref ${ref.txt}<br>` : ''}seu ${faixaTxt(m)}</em></div>`;
     };
     const naFaixa = mon.filter((m) => m.status === 'normal').length, medidos = mon.filter((m) => m.status === 'normal' || m.status === 'fora').length;
     return `<div class="holo-painel" style="--corpo:${cor}">
@@ -118,7 +134,7 @@
           </g>
         </svg>
         ${chip(v('hrv'), 'p1')}${chip(v('fcRepouso'), 'p2')}${chip(v('respiracao'), 'p3')}${chip(v('oxigenio'), 'p4')}${chip(v('temperatura'), 'p5')}
-        <div class="holo-chip p6"><span>Passos</span><b>${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</b></div>
+        <div class="holo-chip p6 ${d.passos >= 7500 ? 'ok' : ''}"><span>Passos</span><b>${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</b><em>ref 7.500+<br>ideal 10.000</em></div>
       </div>
       <div class="holo-onda" aria-hidden="true">${Array.from({ length: 48 }, (_, i) => `<i style="height:${(18 + 70 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.21))).toFixed(0)}%;animation-delay:${(i * 0.04).toFixed(2)}s"></i>`).join('')}</div>
     </div>`;
@@ -137,11 +153,25 @@
     const e = r.esforco;
     let h = (estado.cfg.tema || 'holo') === 'holo' ? painelHolo(r) : '';
     h += `<div class="mostradores">
-      <button class="mostrador" data-det="sono">${anel(r.sono ? r.sono.desempenho / 100 : NaN, 'var(--sono)', r.sono ? r.sono.desempenho + '%' : '–')}<div class="nome">SONO</div><div class="estado">${d.sono ? C.hm(d.sono.minutos) : 'sem dados'}</div></button>
-      <button class="mostrador" data-det="recuperacao">${anel(r.recuperacao ? r.recuperacao.nota / 100 : NaN, r.recuperacao ? COR_REC[r.recuperacao.nivel] : '', r.recuperacao ? r.recuperacao.nota + '%' : '–')}<div class="nome">RECUPERAÇÃO</div><div class="estado">${r.recuperacao ? TXT_REC[r.recuperacao.nivel] : r.calibrando ? 'calibrando' : 'sem dados'}</div></button>
-      <button class="mostrador" data-det="esforco">${anel(e ? e.valor / 21 : NaN, 'var(--esforco)', e ? n1(e.valor) : '–')}<div class="nome">ESFORÇO</div><div class="estado">${e ? (e.valor >= 18 ? 'Máximo' : e.valor >= 14 ? 'Alto' : e.valor >= 10 ? 'Moderado' : 'Leve') : 'sem dados'}</div></button>
+      <button class="mostrador" data-det="sono">${anel(r.sono ? r.sono.desempenho / 100 : NaN, 'var(--sono)', r.sono ? r.sono.desempenho + '%' : '–')}<div class="nome">SONO</div><div class="estado">${d.sono ? C.hm(d.sono.minutos) : 'sem dados'}</div><div class="ref">ref ${refSono()} · ≥85%</div></button>
+      <button class="mostrador" data-det="recuperacao">${anel(r.recuperacao ? r.recuperacao.nota / 100 : NaN, r.recuperacao ? COR_REC[r.recuperacao.nivel] : '', r.recuperacao ? r.recuperacao.nota + '%' : '–')}<div class="nome">RECUPERAÇÃO</div><div class="estado">${r.recuperacao ? TXT_REC[r.recuperacao.nivel] : r.calibrando ? 'calibrando' : 'sem dados'}</div><div class="ref">bom ≥67 · baixo &lt;34</div></button>
+      <button class="mostrador" data-det="esforco">${anel(e ? e.valor / 21 : NaN, 'var(--esforco)', e ? n1(e.valor) : '–')}<div class="nome">ESFORÇO</div><div class="estado">${e ? (e.valor >= 18 ? 'Máximo' : e.valor >= 14 ? 'Alto' : e.valor >= 10 ? 'Moderado' : 'Leve') : 'sem dados'}</div><div class="ref">${r.esforcoAlvo ? `hoje ${r.esforcoAlvo[0]}–${r.esforcoAlvo[1]}` : 'escala 0–21'}</div></button>
     </div>`;
 
+    {
+      const mon = C.monitorSaude(dias, diaAtual);
+      const linhas = mon.map((m) => {
+        const ref = REF[m.k];
+        const alerta = m.status === 'fora' || foraGeral(m.k, m.valor);
+        const cor = !Number.isFinite(m.valor) ? 'var(--texto2)' : alerta ? 'var(--rec-ruim)' : m.status === 'normal' ? 'var(--rec-bom)' : 'var(--texto)';
+        return `<tr><td>${m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'Oxigênio (SpO₂)').replace('Temperatura do pulso', 'Temp. do pulso')}</td><td style="color:${cor};font-weight:750">${fmtV(m.valor, m.casas)} <small>${Number.isFinite(m.valor) ? m.un : ''}</small></td><td>${ref && ref.min !== undefined ? ref.txt : '—'}</td><td>${faixaTxt(m)}</td></tr>`;
+      });
+      linhas.push(`<tr><td>Sono</td><td style="font-weight:750">${d.sono ? C.hm(d.sono.minutos) : '--'}</td><td>${refSono()}</td><td>meta ${estado.cfg.metaSono} h</td></tr>`);
+      linhas.push(`<tr><td>Passos</td><td style="font-weight:750;color:${d.passos >= 7500 ? 'var(--rec-bom)' : 'var(--texto)'}">${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</td><td>7.500+</td><td>—</td></tr>`);
+      h += `<div class="cartao tabela-ref"><div class="cartao-topo"><span class="rot-maiusc">Valores de hoje × referência</span></div>
+        <table><thead><tr><th>Medida</th><th>Hoje</th><th>Ref.<br>geral</th><th>Sua<br>faixa</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
+        <p class="sub" style="margin:8px 0 0">Ref. geral: adultos em repouso. Sua faixa: seus últimos 30 dias. HRV e temperatura do pulso não têm uma faixa geral útil, por isso vale a sua. FC de repouso abaixo de 60 é comum em pessoas muito ativas.</p></div>`;
+    }
     if (r.calibrando) h += `<div class="cartao"><b>Aprendendo o seu normal</b><p class="sub" style="margin:4px 0 0">A recuperação compara HRV e FC de repouso com a sua média. ${r.calibrando.faltam ? `Faltam ${r.calibrando.faltam} dia(s) de dados.` : ''} Importe 30 dias no Atalho para começar já calibrado.</p></div>`;
 
     // Esforço sugerido

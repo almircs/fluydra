@@ -303,3 +303,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
 @keyframes onda { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
 @media (min-width: 560px) { .holo-palco { height: 400px; } .holo-chip.p1, .holo-chip.p3, .holo-chip.p5 { left: 8%; } .holo-chip.p2, .holo-chip.p4, .holo-chip.p6 { right: 8%; } }
 @media (prefers-reduced-motion: reduce) { .holo-svg .gira, .holo-svg .gira-inv, .holo-svg .varre, .holo-onda i { animation: none; } }
+
+/* referências */
+.mostrador .ref { font-size: 10px; color: var(--texto2); margin-top: 2px; opacity: .85; }
+.holo-chip em { display: block; font-style: normal; font-size: 9px; letter-spacing: .3px; color: var(--texto2); opacity: .9; margin-top: 1px; line-height: 1.3; text-transform: none; }
+.tabela-ref table { font-size: 13px; }
+.tabela-ref td small { color: var(--texto2); font-weight: 600; }
+.tabela-ref th:not(:first-child), .tabela-ref td:not(:first-child) { text-align: right; }
+.holo-chip.p3, .holo-chip.p4 { top: 122px; } .holo-chip.p5, .holo-chip.p6 { top: 214px; }
+.holo-chip.p1, .holo-chip.p2 { top: 30px; }
+.tabela-ref table { font-size: 12.5px; table-layout: auto; }
+.tabela-ref th, .tabela-ref td { padding: 7px 4px; white-space: nowrap; }
+.tabela-ref td:first-child { white-space: normal; }
+.tabela-ref th { vertical-align: bottom; line-height: 1.2; }
