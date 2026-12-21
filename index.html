@@ -20,7 +20,7 @@
   <div class="marca"><img src="icons/icon.svg" alt="" width="26" height="26"><span>FLUYDRA</span></div>
   <div class="pilula-data">
     <button id="diaAnterior" aria-label="Dia anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
-    <span id="diaTitulo">HOJE</span>
+    <button id="diaTitulo" class="data-botao" aria-label="Abrir calendário"><span id="diaNome">HOJE</span><small class="linha-data"><span id="diaData"></span><svg viewBox="0 0 24 24" class="cal-ic"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></small></button>
     <button id="diaSeguinte" aria-label="Dia seguinte"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
   </div>
   <button class="btn-icone" id="btnImportarTopo" title="Importar do Atalho" aria-label="Importar do Atalho">
@@ -60,6 +60,28 @@
   <button data-tela="diario"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6"/></svg>Diário</button>
   <button data-tela="mais"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Mais</button>
 </nav>
+
+<dialog id="dlgCalendario">
+  <div class="dlg calendario">
+    <div class="cal-topo">
+      <button class="btn-icone" id="calAnt" aria-label="Mês anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div id="calMes" class="cal-mes"></div>
+      <button class="btn-icone" id="calProx" aria-label="Próximo mês"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <div class="cal-semana"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+    <div class="cal-grade" id="calGrade"></div>
+    <div class="legenda cal-leg"><span><i style="background:var(--rec-bom)"></i>Recuperado</span><span><i style="background:var(--rec-medio)"></i>Moderada</span><span><i style="background:var(--rec-ruim)"></i>Baixa</span><span><i style="background:var(--texto2)"></i>Só sono/atividade</span></div>
+    <div id="calResumo" class="cal-resumo sub"></div>
+    <div class="cal-rapido">
+      <button class="btn sec pequeno" data-cal="hoje">Hoje</button>
+      <button class="btn sec pequeno" data-cal="ontem">Ontem</button>
+      <button class="btn sec pequeno" data-cal="semana">7 dias atrás</button>
+      <button class="btn sec pequeno" data-cal="ultimo">Último com dados</button>
+    </div>
+    <label class="campo cal-ir">Ir para a data <input type="date" id="calData"></label>
+    <button class="btn largo" id="calFechar">Fechar</button>
+  </div>
+</dialog>
 
 <dialog id="dlgImportar">
   <form method="dialog" class="dlg">

@@ -67,7 +67,8 @@
   $$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tela)));
   function desenhar() {
     const ks = Object.keys(dias).sort();
-    $('#diaTitulo').textContent = diaAtual === hoje() ? 'Hoje' : diaAtual === C.somaDias(hoje(), -1) ? 'Ontem' : fmtData(diaAtual, { weekday: 'short', day: '2-digit', month: 'short' }).replace('.', '');
+    $('#diaNome').textContent = diaAtual === hoje() ? 'Hoje' : diaAtual === C.somaDias(hoje(), -1) ? 'Ontem' : fmtData(diaAtual, { weekday: 'long' }).replace('-feira', '');
+    $('#diaData').textContent = fmtData(diaAtual, { day: '2-digit', month: 'short', year: diaAtual.slice(0, 4) === hoje().slice(0, 4) ? undefined : 'numeric' }).replace('.', '').replace(' de ', ' ');
     $('#diaAnterior').disabled = !ks.length || diaAtual <= ks[0];
     $('#diaSeguinte').disabled = diaAtual >= hoje();
     ({ inicio: desenharInicio, saude: desenharSaude, diario: desenharDiario, mais: desenharMais })[telaAtual]();
@@ -75,6 +76,68 @@
   }
   $('#diaAnterior').addEventListener('click', () => { const ant = Object.keys(dias).sort().filter((k) => k < diaAtual).pop(); diaAtual = ant || C.somaDias(diaAtual, -1); desenhar(); });
   $('#diaSeguinte').addEventListener('click', () => { diaAtual = C.somaDias(diaAtual, 1); desenhar(); });
+
+  // ---------- calendário ----------
+  let calMes = null; // 'AAAA-MM'
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  function irParaDia(k) {
+    if (!k) return;
+    if (k > hoje()) k = hoje();
+    diaAtual = k; desenhar();
+  }
+  function abrirCalendario() { calMes = diaAtual.slice(0, 7); desenharCalendario(); $('#calData').value = diaAtual; $('#calData').max = hoje(); $('#dlgCalendario').showModal(); }
+  function desenharCalendario() {
+    const [a, m] = calMes.split('-').map(Number);
+    $('#calMes').textContent = `${MESES[m - 1]} ${a}`;
+    const primeiro = new Date(a, m - 1, 1), nDias = new Date(a, m, 0).getDate();
+    const ks = Object.keys(dias).sort();
+    $('#calAnt').disabled = !ks.length || calMes <= ks[0].slice(0, 7);
+    $('#calProx').disabled = calMes >= hoje().slice(0, 7);
+    let h = '';
+    for (let i = 0; i < primeiro.getDay(); i++) h += '<span></span>';
+    const notas = [];
+    for (let d = 1; d <= nDias; d++) {
+      const k = `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const futuro = k > hoje();
+      let cor = '', titulo = '', nota = '';
+      if (dias[k]) {
+        const r = avaliar(k);
+        if (r.recuperacao) { cor = COR_REC[r.recuperacao.nivel]; nota = r.recuperacao.nota; notas.push(nota); titulo = `Recuperação ${nota}%`; }
+        else { cor = 'var(--texto2)'; titulo = 'Com dados'; }
+        if (r.dia.sono) titulo += ` · sono ${C.hm(r.dia.sono.minutos)}`;
+      }
+      h += `<button class="cal-dia ${k === diaAtual ? 'sel' : ''} ${k === hoje() ? 'hoje' : ''} ${dias[k] ? '' : 'vazio'}" data-k="${k}" ${futuro ? 'disabled' : ''} title="${titulo}">
+        <span class="n">${d}</span>${cor ? `<i style="background:${cor}"></i>` : ''}${nota !== '' ? `<small>${nota}</small>` : ''}</button>`;
+    }
+    $('#calGrade').innerHTML = h;
+    const comDados = Object.keys(dias).filter((k) => k.startsWith(calMes)).length;
+    $('#calResumo').textContent = comDados ? `${comDados} dia(s) com dados neste mês${notas.length ? ` · recuperação média ${Math.round(notas.reduce((x, y) => x + y, 0) / notas.length)}%` : ''}` : 'Nenhum dado neste mês.';
+  }
+  const mudarMes = (n) => { const [a, m] = calMes.split('-').map(Number); const d = new Date(a, m - 1 + n, 1); calMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; desenharCalendario(); };
+  $('#diaTitulo').addEventListener('click', abrirCalendario);
+  $('#calAnt').addEventListener('click', () => mudarMes(-1));
+  $('#calProx').addEventListener('click', () => mudarMes(1));
+  $('#calFechar').addEventListener('click', () => $('#dlgCalendario').close());
+  $('#calGrade').addEventListener('click', (e) => { const b = e.target.closest('.cal-dia'); if (!b || b.disabled) return; irParaDia(b.dataset.k); $('#dlgCalendario').close(); });
+  $$('[data-cal]').forEach((b) => b.addEventListener('click', () => {
+    const ks = Object.keys(dias).sort();
+    const alvo = { hoje: hoje(), ontem: C.somaDias(hoje(), -1), semana: C.somaDias(hoje(), -7), ultimo: ks[ks.length - 1] }[b.dataset.cal];
+    irParaDia(alvo); $('#dlgCalendario').close();
+  }));
+  $('#calData').addEventListener('change', (e) => { if (e.target.value) { irParaDia(e.target.value); $('#dlgCalendario').close(); } });
+  $('#dlgCalendario').addEventListener('click', (e) => { if (e.target.id === 'dlgCalendario') e.target.close(); });
+
+  // deslizar para os lados troca o dia (telas Início, Saúde e Diário)
+  let toqueX = null, toqueY = null;
+  $('main').addEventListener('touchstart', (e) => { toqueX = e.touches[0].clientX; toqueY = e.touches[0].clientY; }, { passive: true });
+  $('main').addEventListener('touchend', (e) => {
+    if (toqueX === null || telaAtual === 'mais') return;
+    const dx = e.changedTouches[0].clientX - toqueX, dy = e.changedTouches[0].clientY - toqueY;
+    toqueX = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    if (dx > 0 && !$('#diaAnterior').disabled) $('#diaAnterior').click();
+    if (dx < 0 && !$('#diaSeguinte').disabled) $('#diaSeguinte').click();
+  }, { passive: true });
 
   // ---------- valores de referência ----------
   // Faixas gerais para adultos em repouso. HRV e temperatura do pulso não têm faixa geral útil: valem a sua faixa pessoal.

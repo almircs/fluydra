@@ -44,7 +44,11 @@ p { margin: 0 0 10px; }
 .pilula-data button { border: 0; background: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
 .pilula-data button:disabled { opacity: .25; }
 .pilula-data svg { width: 16px; height: 16px; fill: none; stroke: var(--texto); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#diaTitulo { font-size: 12px; font-weight: 800; letter-spacing: 1.4px; min-width: 92px; text-align: center; text-transform: uppercase; }
+#diaTitulo { border: 0; background: none; color: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 118px; padding: 2px 8px; position: relative; line-height: 1.15; }
+#diaNome { font-size: 12px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+#diaData { font-size: 11px; color: var(--texto2); font-weight: 600; letter-spacing: .3px; }
+#diaTitulo .linha-data { display: flex; align-items: center; gap: 4px; }
+#diaTitulo .cal-ic { width: 11px; height: 11px; fill: none; stroke: var(--texto2); stroke-width: 2.2; stroke-linecap: round; }
 .btn-icone { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--cartao2); display: grid; place-items: center; }
 .btn-icone svg { width: 19px; height: 19px; fill: none; stroke: var(--texto); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -316,3 +320,26 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .tabela-ref th, .tabela-ref td { padding: 7px 4px; white-space: nowrap; }
 .tabela-ref td:first-child { white-space: normal; }
 .tabela-ref th { vertical-align: bottom; line-height: 1.2; }
+
+/* calendário */
+.calendario { padding: 14px 14px 16px; }
+.cal-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-topo .btn-icone:disabled { opacity: .3; }
+.cal-mes { font-weight: 800; font-size: 16px; text-transform: capitalize; }
+.cal-semana, .cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal-semana span { font-size: 11px; color: var(--texto2); font-weight: 700; padding: 4px 0; }
+.cal-dia { border: 0; background: var(--cartao2); border-radius: 10px; aspect-ratio: 1 / 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px; position: relative; }
+.cal-dia .n { font-size: 14px; font-weight: 700; }
+.cal-dia i { width: 8px; height: 8px; border-radius: 50%; }
+.cal-dia small { font-size: 9px; color: var(--texto2); font-weight: 700; line-height: 1; }
+.cal-dia.vazio { background: transparent; color: var(--texto2); }
+.cal-dia:disabled { opacity: .25; }
+.cal-dia.hoje { outline: 1px solid var(--texto2); }
+.cal-dia.sel { outline: 2px solid var(--marca); background: var(--cartao2); }
+[data-tema="holo"] .cal-dia { border-radius: 4px; }
+[data-tema="holo"] .cal-dia.sel { box-shadow: 0 0 12px rgba(25, 227, 255, .45); }
+.cal-leg { margin: 12px 0 6px; justify-content: center; }
+.cal-leg i { border-radius: 50%; }
+.cal-resumo { text-align: center; margin-bottom: 10px; }
+.cal-rapido { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.cal-ir { margin-top: 8px; }
