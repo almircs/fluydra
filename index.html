@@ -30,6 +30,7 @@
 
 <main>
   <section id="tela-inicio" class="tela ativa"></section>
+  <section id="tela-treinos" class="tela"></section>
   <section id="tela-saude" class="tela"></section>
   <section id="tela-diario" class="tela"></section>
   <section id="tela-mais" class="tela"></section>
@@ -56,6 +57,7 @@
 
 <nav class="abas">
   <button data-tela="inicio" class="ativo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Início</button>
+  <button data-tela="treinos"><svg viewBox="0 0 24 24"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg>Treinos</button>
   <button data-tela="saude"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6C19 16.5 12 21 12 21z"/></svg>Saúde</button>
   <button data-tela="diario"><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6"/></svg>Diário</button>
   <button data-tela="mais"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>Mais</button>
@@ -98,7 +100,7 @@
   </form>
 </dialog>
 
-<input type="file" id="arquivo" accept=".zip,.xml,.json,.txt,.csv,application/zip,text/xml,text/plain,application/json" hidden>
+<input type="file" id="arquivo" accept=".zip,.xml,.helyx,.json,.txt,.csv,application/zip,text/xml,text/plain,application/json" hidden>
 <div id="tooltip" class="tooltip" hidden></div>
 <div id="toast" class="toast" hidden></div>
 

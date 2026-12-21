@@ -88,7 +88,7 @@ t('esforço 0–21, plano de sono, monitor e idade', () => {
   const p = C.planoSono(dias, ks[ks.length - 1], cfg);
   assert.strictEqual(p.opcoes.length, 3);
   const m = C.monitorSaude(dias, ks[ks.length - 2]);
-  assert.strictEqual(m.length, 5);
+  assert.strictEqual(m.length, 6);
   assert.ok(m.some((v) => v.status === 'fora'), 'temperatura alterada no exemplo deve aparecer fora da faixa');
   const iv = C.idadeFluydra(dias, ks[ks.length - 1], cfg);
   assert.ok(iv.idadeFluydra > 30 && iv.idadeFluydra < 80, 'idade fluydra');
@@ -117,9 +117,56 @@ t('lê a exportação do app Saúde (XML) sem contar passos em dobro', () => {
   L.pedaco(xml.slice(0, 137)); L.pedaco(xml.slice(137)); // chega em pedaços
   const r = L.fim();
   const tipos = r.amostras.map((a) => a[0]).sort();
-  assert.deepStrictEqual(tipos, ['hrv', 'passos', 'sono']);
+  assert.deepStrictEqual(tipos, ['hrv', 'passos', 'peso', 'sono']);
   assert.strictEqual(r.amostras.find((a) => a[0] === 'passos')[3], 500);
   assert.strictEqual(r.amostras.find((a) => a[0] === 'sono')[3], 'profundo');
+});
+
+t('exportação: treinos, anéis, alertas, mobilidade e pressão', () => {
+  const S = require('../saude-export.js');
+  const ontem = new Date(Date.now() - 86400000);
+  const p = (n) => String(n).padStart(2, '0');
+  const dd = `${ontem.getFullYear()}-${p(ontem.getMonth() + 1)}-${p(ontem.getDate())}`;
+  const d = (h, m = 0) => `${dd} ${p(h)}:${p(m)}:00 -0300`;
+  const L = S.criarLeitor();
+  const xml = `<Workout workoutActivityType="HKWorkoutActivityTypeWalking" duration="42.5" durationUnit="min" sourceName="Watch" startDate="${d(18)}" endDate="${d(18, 43)}">
+  <MetadataEntry key="HKIndoorWorkout" value="0"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="${d(18)}" endDate="${d(18, 43)}" sum="210.4" unit="kcal"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierHeartRate" startDate="${d(18)}" endDate="${d(18, 43)}" average="118.2" minimum="90" maximum="141" unit="count/min"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" startDate="${d(18)}" endDate="${d(18, 43)}" sum="3.52" unit="km"/>
+ </Workout>
+ <ActivitySummary dateComponents="${dd}" activeEnergyBurned="512.3" activeEnergyBurnedGoal="600" activeEnergyBurnedUnit="kcal" appleMoveTime="0" appleMoveTimeGoal="0" appleExerciseTime="44" appleExerciseTimeGoal="30" appleStandHours="11" appleStandHoursGoal="12"/>
+ <Record type="HKCategoryTypeIdentifierHighHeartRateEvent" sourceName="Watch" startDate="${d(15)}" endDate="${d(15, 10)}" value="HKCategoryValueNotApplicable"/>
+ <Record type="HKQuantityTypeIdentifierWalkingSpeed" sourceName="iPhone" unit="km/hr" startDate="${d(10)}" endDate="${d(10, 1)}" value="4.2"/>
+ <Record type="HKQuantityTypeIdentifierWalkingSpeed" sourceName="iPhone" unit="km/hr" startDate="${d(11)}" endDate="${d(11, 1)}" value="4.8"/>
+ <Record type="HKQuantityTypeIdentifierAppleWalkingSteadiness" sourceName="iPhone" unit="%" startDate="${d(9)}" endDate="${d(9)}" value="0.87"/>
+ <Correlation type="HKCorrelationTypeIdentifierBloodPressure" startDate="${d(8)}" endDate="${d(8)}">
+  <Record type="HKQuantityTypeIdentifierBloodPressureSystolic" unit="mmHg" startDate="${d(8)}" endDate="${d(8)}" value="128"/>
+  <Record type="HKQuantityTypeIdentifierBloodPressureDiastolic" unit="mmHg" startDate="${d(8)}" endDate="${d(8)}" value="82"/>
+ </Correlation>`;
+  // em pedaços pequenos, cortando no meio do treino
+  for (let i = 0; i < xml.length; i += 97) L.pedaco(xml.slice(i, i + 97));
+  const r = L.fim();
+  const dias = C.resumirDias(C.mesclar([], r.amostras));
+  const x = Object.values(dias).find((z) => z.treinos.length);
+  assert.ok(x, 'treino lido');
+  assert.deepStrictEqual([x.treinos[0].tipo, x.treinos[0].min, x.treinos[0].kcal, x.treinos[0].fcMed, x.treinos[0].dist], ['Caminhada', 43, 210, 118, 3.52]);
+  assert.strictEqual(x.aneis.ex, 44);
+  assert.strictEqual(x.alertas[0].tipo, 'alta');
+  assert.strictEqual(Math.round(x.x.velcam * 10) / 10, 4.5);
+  assert.strictEqual(x.x.estab, 87);
+  assert.deepStrictEqual([x.x.pas, x.x.pad], [128, 82]);
+});
+
+t('metas, carga de treino e tendência mensal', () => {
+  const dias = C.resumirDias(C.mesclar([], C.lerTexto(C.exemplo(45)).amostras));
+  const k = Object.keys(dias).sort().pop();
+  const c = C.cargaTreino(dias, k, { metaSono: 8 });
+  assert.ok(c.treinos.length > 5 && Number.isFinite(c.razao));
+  const m = C.metas(dias, k, { metaSono: 8 });
+  assert.ok(m.length >= 4 && m.every((g) => g.semana.length === 7));
+  const s = C.serieMensal(dias, k, (x) => x.hrv, 2);
+  assert.strictEqual(s.length, 2);
 });
 
 console.log(`\n${ok} testes passaram`);

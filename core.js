@@ -19,7 +19,32 @@
     SPO2: 'spo2', OXIGENIO: 'spo2', OXIGENACAO: 'spo2',
     TEMP: 'temp', TEMPERATURA: 'temp',
     VO2: 'vo2', VO2MAX: 'vo2', CONDICIONAMENTO: 'vo2',
+    // novos (exportação do Saúde e Atalho)
+    FCCAM: 'fccam', FC_CAMINHADA: 'fccam', FCREC: 'fcrec', RECUPERACAO_CARDIACA: 'fcrec',
+    ESTAB: 'estab', ESTABILIDADE: 'estab', VELCAM: 'velcam', VELOCIDADE: 'velcam', PASSO: 'passo', COMPRIMENTO_PASSO: 'passo',
+    ASSIM: 'assim', ASSIMETRIA: 'assim', APOIO: 'apoio', APOIO_DUPLO: 'apoio', ESCADA: 'escada', C6MIN: 'c6min',
+    LUZ: 'luz', LUZ_DO_DIA: 'luz', EMPE: 'empe', EM_PE: 'empe', RUIDO: 'ruido', FONE: 'fone',
+    MENTE: 'mente', ATENCAO_PLENA: 'mente', HUMOR: 'humor', DISTURB: 'disturb', DISTURBIOS: 'disturb',
+    PESO: 'peso', IMC: 'imc', GORDURA: 'gordura', PAS: 'pas', SISTOLICA: 'pas', PAD: 'pad', DIASTOLICA: 'pad',
+    GLICOSE: 'glicose', GLICEMIA: 'glicose', AGUA: 'agua', CAFEINA: 'cafeina',
+    TREINO: 'treino', ALERTA: 'alerta', ECG: 'ecg', ANEIS: 'aneis',
   };
+  // como cada tipo extra vira um valor por dia
+  const EXTRAS = {
+    fccam: 'media', fcrec: 'media', estab: 'media', velcam: 'media', passo: 'media', assim: 'media', apoio: 'media', escada: 'media', c6min: 'media',
+    luz: 'soma', empe: 'soma', ruido: 'media', fone: 'media', mente: 'soma', humor: 'media', disturb: 'media',
+    peso: 'ultimo', imc: 'ultimo', gordura: 'ultimo', pas: 'media', pad: 'media', glicose: 'media', agua: 'soma', cafeina: 'soma',
+  };
+  const DIA_DO_SONO = { disturb: 1, resp: 1, spo2: 1, temp: 1 };
+  const PERCENT = { estab: 1, assim: 1, apoio: 1, gordura: 1 };
+  const NOMES_TREINO = {
+    Walking: 'Caminhada', Running: 'Corrida', Cycling: 'Ciclismo', TraditionalStrengthTraining: 'Musculação', FunctionalStrengthTraining: 'Treino funcional',
+    HighIntensityIntervalTraining: 'HIIT', Yoga: 'Ioga', Swimming: 'Natação', Elliptical: 'Elíptico', Rowing: 'Remo', MixedCardio: 'Cardio misto', Hiking: 'Trilha',
+    Dance: 'Dança', SocialDance: 'Dança', CardioDance: 'Dança', CoreTraining: 'Core', Pilates: 'Pilates', Cooldown: 'Desaquecimento', StairClimbing: 'Escada',
+    Flexibility: 'Alongamento', Soccer: 'Futebol', Tennis: 'Tênis', Basketball: 'Basquete', MindAndBody: 'Corpo e mente', TaiChi: 'Tai chi', WaterFitness: 'Hidroginástica',
+    Stairs: 'Escadas', Boxing: 'Boxe', MartialArts: 'Artes marciais', Golf: 'Golfe', Volleyball: 'Vôlei', Other: 'Outro', Fishing: 'Pesca', Play: 'Brincadeira', PreparationAndRecovery: 'Recuperação',
+  };
+  const nomeTreino = (t) => NOMES_TREINO[String(t || '').replace('HKWorkoutActivityType', '')] || String(t || 'Treino').replace('HKWorkoutActivityType', '');
 
   const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
@@ -90,11 +115,16 @@
       if (!Number.isFinite(ini)) { ignoradas++; continue; }
       let valor;
       if (tipo === 'sono') valor = estagioDe(bruto);
+      else if (tipo === 'treino') { const q = bruto.split(';').map((x) => x.trim()); valor = { tipo: nomeTreino(q[0]), min: lerNumero(q[1]) || 0, kcal: lerNumero(q[2]) || null, fcMed: lerNumero(q[3]) || null, fcMax: lerNumero(q[4]) || null, dist: lerNumero(q[5]) || null }; }
+      else if (tipo === 'alerta') valor = semAcento(bruto).toLowerCase().includes('irreg') ? 'irregular' : /baix|low/i.test(bruto) ? 'baixa' : /hipert|pressao/i.test(semAcento(bruto)) ? 'hipertensao' : /apne/i.test(bruto) ? 'apneia' : 'alta';
+      else if (tipo === 'ecg') valor = { classe: bruto || 'ECG' };
+      else if (tipo === 'aneis') { const q = bruto.split(';').map(lerNumero); valor = { mov: q[0], movMeta: q[1], ex: q[2], exMeta: q[3], pe: q[4], peMeta: q[5] }; }
       else {
         valor = lerNumero(bruto);
         if (!Number.isFinite(valor)) { ignoradas++; continue; }
         if (tipo === 'fc' || tipo === 'fcr') if (valor < 25 || valor > 230) { ignoradas++; continue; }
         if (tipo === 'spo2' && valor <= 1) valor *= 100;
+        if (PERCENT[tipo] && valor <= 1) valor *= 100;
         if (tipo === 'spo2' && (valor < 70 || valor > 100)) { ignoradas++; continue; }
         if (tipo === 'temp' && (valor < 25 || valor > 43) && Math.abs(valor) > 5) { ignoradas++; continue; }
         if (tipo === 'hrv') { if (/\bs\b|seg/.test(bruto) && valor < 1) valor *= 1000; if (valor <= 0 || valor > 400) { ignoradas++; continue; } }
@@ -155,7 +185,7 @@
   /** Agrupa amostras por dia (o sono conta no dia em que você acorda). */
   function resumirDias(amostras) {
     const dias = {};
-    const dia = (k) => (dias[k] = dias[k] || { data: k, hrvAmostras: [], fcr: [], fc: [], fcAmostras: [], passos: 0, energia: 0, exercicio: 0, cum: { passos: {}, energia: {}, exercicio: {} }, resp: [], spo2: [], temp: [], vo2: [], sonoIv: {} });
+    const dia = (k) => (dias[k] = dias[k] || { data: k, hrvAmostras: [], fcr: [], fc: [], fcAmostras: [], passos: 0, energia: 0, exercicio: 0, cum: { passos: {}, energia: {}, exercicio: {} }, treinos: [], alertas: [], ecgs: [], aneis: null, ex: {}, resp: [], spo2: [], temp: [], vo2: [], sonoIv: {} });
     // passos/calorias/exercício: o mesmo período importado de novo (ex.: hoje de manhã e à noite) fica só com o maior valor
     const somar = (tipo, ini, valor) => { const c = dia(chaveDia(ini)).cum[tipo], m = Math.floor(ini / 60000); c[m] = Math.max(c[m] || 0, valor); };
 
@@ -173,6 +203,17 @@
       else if (tipo === 'spo2') dia(chaveDia(ini + 6 * 3600000)).spo2.push(valor);
       else if (tipo === 'temp') dia(chaveDia(ini + 6 * 3600000)).temp.push(valor);
       else if (tipo === 'vo2') dia(chaveDia(ini)).vo2.push(valor);
+      else if (tipo === 'treino') dia(chaveDia(ini)).treinos.push(Object.assign({ ini, fim }, valor));
+      else if (tipo === 'alerta') dia(chaveDia(ini)).alertas.push({ ini, tipo: valor });
+      else if (tipo === 'ecg') dia(chaveDia(ini)).ecgs.push(Object.assign({ ini }, valor));
+      else if (tipo === 'aneis') dia(chaveDia(ini)).aneis = valor;
+      else if (EXTRAS[tipo]) {
+        const d = dia(chaveDia(ini + (DIA_DO_SONO[tipo] ? 6 * 3600000 : 0)));
+        const modo = EXTRAS[tipo], e = (d.ex[tipo] = d.ex[tipo] || (modo === 'media' ? [] : modo === 'soma' ? {} : [0, NaN]));
+        if (modo === 'media') e.push(valor);
+        else if (modo === 'soma') { const m = Math.floor(ini / 60000); e[m] = Math.max(e[m] || 0, valor); }
+        else if (ini >= e[0]) { e[0] = ini; e[1] = valor; }
+      }
       else if (tipo === 'passos') somar('passos', ini, valor);
       else if (tipo === 'resp') dia(chaveDia(ini + 6 * 3600000)).resp.push(valor);
     }
@@ -180,6 +221,17 @@
     for (const d of Object.values(dias)) {
       for (const t of ['passos', 'energia', 'exercicio']) d[t] = Object.values(d.cum[t]).reduce((a, b) => a + b, 0);
       delete d.cum;
+      d.x = {};
+      for (const [t, e] of Object.entries(d.ex)) {
+        const modo = EXTRAS[t];
+        const v = modo === 'media' ? (e.length ? media(e) : NaN) : modo === 'soma' ? Object.values(e).reduce((a, b) => a + b, 0) : e[1];
+        if (Number.isFinite(v)) d.x[t] = v;
+      }
+      delete d.ex;
+      d.disturbios = Number.isFinite(d.x.disturb) ? d.x.disturb : NaN;
+      // minutos de treino também contam como exercício quando o Watch não mandou os minutos
+      const minTreino = d.treinos.reduce((a, t) => a + (t.min || 0), 0);
+      if (!d.exercicio && minTreino) d.exercicio = minTreino;
       const iv = {};
       for (const k of Object.keys(d.sonoIv)) iv[k] = unir(d.sonoIv[k]);
       const temEstagios = ['essencial', 'profundo', 'rem'].some((k) => iv[k] && iv[k].length);
@@ -439,6 +491,34 @@
       L.push(`SPO2|${iso(deitar + 4 * 3600000)}|${iso(deitar + 4 * 3600000)}|${Math.round(96 + g())}%`);
       L.push(`TEMP|${iso(deitar + 2 * 3600000)}|${iso(fim)}|${(35.6 + g() * 0.15 + (i === 1 ? 0.7 : 0)).toFixed(2)}`);
       if (i % 10 === 4) L.push(`VO2|${iso(dia + 18 * 3600000)}|${iso(dia + 18 * 3600000)}|${(31.5 + g()).toFixed(1)}`);
+      // extras: treinos, anéis, coração, mobilidade, rotina, corpo
+      const meio = dia + 12 * 3600000;
+      if (treino) {
+        const tipoT = ['Walking', 'TraditionalStrengthTraining', 'Walking', 'Cycling'][i % 4];
+        const minT = Math.round(40 + g() * 8);
+        L.push(`TREINO|${iso(dia + 18 * 3600000)}|${iso(dia + 18 * 3600000 + minT * 60000)}|${tipoT};${minT};${Math.round(minT * 7.5)};${Math.round(118 + g() * 6)};${Math.round(145 + g() * 8)};${tipoT === 'Walking' ? (minT / 12).toFixed(1) : tipoT === 'Cycling' ? (minT / 3).toFixed(1) : ''}`);
+        L.push(`FCREC|${iso(dia + 19 * 3600000)}|${iso(dia + 19 * 3600000)}|${Math.round(24 + g() * 3)}`);
+      }
+      if (i > 0) L.push(`ANEIS|${iso(dia)}|${iso(dia + DIA - 1000)}|${Math.round(380 + g() * 90 + (treino ? 420 : 0))};600;${Math.round(18 + g() * 8 + (treino ? 45 : 0))};30;${Math.round(10 + g() * 2)};12`);
+      L.push(`FCCAM|${iso(meio)}|${iso(meio)}|${Math.round(96 + g() * 3 - (45 - i) * 0.05)}`);
+      L.push(`ESTAB|${iso(meio)}|${iso(meio)}|${(0.82 + g() * 0.03).toFixed(2)}`);
+      L.push(`VELCAM|${iso(meio)}|${iso(meio)}|${(4.6 + g() * 0.15).toFixed(2)}`);
+      L.push(`PASSO|${iso(meio)}|${iso(meio)}|${Math.round(68 + g() * 2)}`);
+      L.push(`ASSIM|${iso(meio)}|${iso(meio)}|${(0.03 + Math.abs(g()) * 0.01).toFixed(3)}`);
+      L.push(`APOIO|${iso(meio)}|${iso(meio)}|${(0.29 + g() * 0.01).toFixed(3)}`);
+      if (i > 0) {
+        L.push(`LUZ|${iso(dia)}|${iso(dia + DIA - 1000)}|${Math.round(32 + g() * 18 + (treino ? 25 : 0))}`);
+        L.push(`EMPE|${iso(dia)}|${iso(dia + DIA - 1000)}|${Math.round(160 + g() * 40)}`);
+        L.push(`RUIDO|${iso(meio)}|${iso(meio)}|${Math.round(66 + g() * 4)}`);
+        L.push(`CAFEINA|${iso(dia)}|${iso(dia + DIA - 1000)}|${Math.round(160 + g() * 70 + (cansado ? 120 : 0))}`);
+        L.push(`AGUA|${iso(dia)}|${iso(dia + DIA - 1000)}|${Math.round(1700 + g() * 300)}`);
+      }
+      if (i % 3 === 0) L.push(`PESO|${iso(dia + 7 * 3600000)}|${iso(dia + 7 * 3600000)}|${(82.4 - (45 - i) * 0.03 + g() * 0.2).toFixed(1)}`);
+      if (i % 5 === 0) { L.push(`PAS|${iso(dia + 8 * 3600000)}|${iso(dia + 8 * 3600000)}|${Math.round(124 + g() * 5)}`); L.push(`PAD|${iso(dia + 8 * 3600000)}|${iso(dia + 8 * 3600000)}|${Math.round(79 + g() * 3)}`); }
+      if (i % 4 === 2) L.push(`MENTE|${iso(dia + 21 * 3600000)}|${iso(dia + 21 * 3600000 + 5 * 60000)}|5`);
+      L.push(`DISTURB|${iso(deitar + 4 * 3600000)}|${iso(deitar + 4 * 3600000)}|${(3.2 + g() * 0.6).toFixed(1)}`);
+      if (i === 12) L.push(`ALERTA|${iso(dia + 15 * 3600000)}|${iso(dia + 15 * 3600000)}|alta`);
+      if (i === 20) L.push(`ECG|${iso(dia + 10 * 3600000)}|${iso(dia + 10 * 3600000)}|Ritmo sinusal`);
     }
     return L.join('\n');
   }
@@ -511,6 +591,7 @@
     { k: 'respiracao', nome: 'Frequência respiratória', un: 'rpm', casas: 1, piso: 0.4 },
     { k: 'oxigenio', nome: 'Oxigênio no sangue', un: '%', casas: 0, piso: 1 },
     { k: 'temperatura', nome: 'Temperatura do pulso', un: '°C', casas: 1, piso: 0.25 },
+    { k: 'disturbios', nome: 'Distúrbios respiratórios', un: '/h', casas: 1, piso: 0.5 },
   ];
   function monitorSaude(dias, k) {
     const d = dias[k] || {};
@@ -598,7 +679,138 @@
     return res;
   }
 
-  const api = { esforco, necessidadeSono, planoSono, monitorSaude, idadeFluydra, efeitosDiario, HABITOS, idadeDe, lerTexto, mesclar, resumirDias, linhaDeBase, avaliarDia, serie, exportarHelyx, exemplo, chaveDia, somaDias, diaParaMs, hm, horaTexto, minDesde18, estagioDe, lerData, lerNumero };
+  // ---------- Treinos e carga ----------
+  function cargaTreino(dias, k, cfg = {}) {
+    const esf = (i) => { const e = esforco(dias, somaDias(k, -i), cfg); return e ? e.valor : null; };
+    const ult7 = [], ult28 = [];
+    for (let i = 0; i < 28; i++) { const v = esf(i); if (v !== null) { ult28.push(v); if (i < 7) ult7.push(v); } }
+    const aguda = ult7.length >= 3 ? media(ult7) : NaN, cronica = ult28.length >= 10 ? media(ult28) : NaN;
+    const razao = Number.isFinite(aguda) && Number.isFinite(cronica) && cronica > 0 ? aguda / cronica : NaN;
+    const faixa = !Number.isFinite(razao) ? null : razao < 0.8 ? 'abaixo' : razao <= 1.3 ? 'ideal' : razao <= 1.5 ? 'alta' : 'risco';
+    const treinos = [], porTipo = {};
+    for (let i = 0; i < 90; i++) { const x = dias[somaDias(k, -i)]; if (x && x.treinos) for (const t of x.treinos) { treinos.push(t); if (i < 28) porTipo[t.tipo] = (porTipo[t.tipo] || 0) + (t.min || 0); } }
+    treinos.sort((a, b) => b.ini - a.ini);
+    const semanas = [0, 1, 2, 3].map((s) => { let m = 0; for (let i = s * 7; i < s * 7 + 7; i++) { const x = dias[somaDias(k, -i)]; if (x) m += x.treinos.length ? x.treinos.reduce((a, t) => a + (t.min || 0), 0) : x.exercicio || 0; } return Math.round(m); });
+    return { aguda, cronica, razao, faixa, treinos, porTipo, semanas };
+  }
+
+  // ---------- Mobilidade, corpo, rotina: último valor, média 30 dias e tendência ----------
+  function resumoCampo(dias, k, f, n = 30) {
+    let ultimo = null;
+    const rec = [], ant = [];
+    for (let i = 0; i < 120; i++) {
+      const x = dias[somaDias(k, -i)];
+      if (!x) continue;
+      const v = f(x);
+      if (!Number.isFinite(v)) continue;
+      if (!ultimo) ultimo = { v, data: x.data };
+      if (i < n) rec.push(v); else ant.push(v);
+    }
+    return { ultimo, media: rec.length ? media(rec) : NaN, anterior: ant.length >= 3 ? media(ant) : NaN, n: rec.length };
+  }
+
+  // ---------- Tendências mensais ----------
+  function serieMensal(dias, k, f, meses = 12) {
+    const fim = new Date(diaParaMs(k));
+    const res = [];
+    for (let i = meses - 1; i >= 0; i--) {
+      const ini = new Date(fim.getFullYear(), fim.getMonth() - i, 1);
+      const ate = new Date(fim.getFullYear(), fim.getMonth() - i + 1, 0);
+      const vals = [];
+      for (let t = ini.getTime(); t <= ate.getTime() && t <= fim.getTime(); t += DIA) { const x = dias[chaveDia(t + 3600000)]; if (x) { const v = f(x); if (Number.isFinite(v)) vals.push(v); } }
+      res.push({ mes: `${ini.getFullYear()}-${pad(ini.getMonth() + 1)}`, v: vals.length >= 3 ? media(vals) : NaN, n: vals.length });
+    }
+    return res;
+  }
+
+  // ---------- Descobertas automáticas ----------
+  function descobertas(dias, k, cfg = {}, diario = {}) {
+    const res = [];
+    const ks = []; for (let i = 1; i <= 120; i++) ks.push(somaDias(k, -i));
+    const alvo = (kk) => { const r = avaliarDia(dias, kk, cfg); return { rec: r.recuperacao ? r.recuperacao.nota : NaN, hrv: r.dia.hrv, sono: r.dia.sono ? r.dia.sono.minutos : NaN }; };
+    const cacheAlvo = {}; const A = (kk) => (cacheAlvo[kk] = cacheAlvo[kk] || alvo(kk));
+    // fator do dia D -> efeito na noite/recuperação do dia D+1
+    const fatores = [
+      { nome: 'caminha mais (acima da sua mediana de passos)', f: (x) => (x.passos > 0 ? x.passos : NaN), mediana: true, contra: 'caminha menos' },
+      { nome: 'treina', f: (x) => (x.treinos.length || x.exercicio >= 30 ? 1 : x.passos > 0 || x.exercicio > 0 ? 0 : NaN), bin: true, contra: 'não treina' },
+      { nome: 'pega mais luz do dia', f: (x) => x.x.luz, mediana: true, contra: 'pega pouca luz' },
+      { nome: 'toma mais cafeína', f: (x) => x.x.cafeina, mediana: true, contra: 'toma menos cafeína' },
+      { nome: 'tem um dia de esforço alto (acima de 14)', f: (x) => { const e = esforco(dias, x.data, cfg); return e ? (e.valor > 14 ? 1 : 0) : NaN; }, bin: true, contra: 'tem um dia mais leve' },
+    ];
+    for (const ft of fatores) {
+      const pares = [];
+      for (const kk of ks) { const x = dias[kk]; if (!x) continue; const v = ft.f(x); if (!Number.isFinite(v)) continue; const prox = somaDias(kk, 1); if (!dias[prox]) continue; pares.push([v, A(prox)]); }
+      if (pares.length < 16) continue;
+      let corte = 0.5;
+      if (ft.mediana) { const vs = pares.map((p) => p[0]).sort((a, b) => a - b); corte = vs[Math.floor(vs.length / 2)]; }
+      const alto = pares.filter((p) => p[0] > corte || (ft.bin && p[0] === 1)), baixo = pares.filter((p) => (ft.bin ? p[0] === 0 : p[0] <= corte));
+      if (alto.length < 6 || baixo.length < 6) continue;
+      for (const [m, rot, un, minimo, rel] of [['rec', 'recuperação', ' pontos', 5, false], ['hrv', 'HRV', '%', 6, true], ['sono', 'sono', '', 20, false]]) {
+        const a = alto.map((p) => p[1][m]).filter(Number.isFinite), b = baixo.map((p) => p[1][m]).filter(Number.isFinite);
+        if (a.length < 6 || b.length < 6) continue;
+        const ma = media(a), mb = media(b);
+        const dif = rel ? ((ma - mb) / mb) * 100 : ma - mb;
+        if (Math.abs(dif) < minimo) continue;
+        const txt = m === 'sono' ? `${hm(Math.abs(dif))} ${dif > 0 ? 'a mais' : 'a menos'}` : `${Math.round(Math.abs(dif))}${un} ${dif > 0 ? 'a mais' : 'a menos'}`;
+        res.push({ texto: `Quando você ${ft.nome}, no dia seguinte tem ${txt} de ${rot} do que quando ${ft.contra}.`, positivo: m === 'sono' || m === 'rec' || m === 'hrv' ? dif > 0 : dif < 0, forca: Math.abs(dif) / minimo, n: a.length + b.length });
+      }
+    }
+    // horário de dormir
+    const deitar = [];
+    for (const kk of ks) { const x = dias[kk]; if (x && x.sono) deitar.push([minDesde18(x.sono.deitar), A(kk)]); }
+    if (deitar.length >= 16) {
+      const cedo = deitar.filter((p) => p[0] <= 5 * 60), tarde = deitar.filter((p) => p[0] > 5 * 60); // antes/depois das 23h
+      for (const [m, rot, min] of [['sono', 'sono', 20], ['rec', 'recuperação', 5]]) {
+        const a = cedo.map((p) => p[1][m]).filter(Number.isFinite), b = tarde.map((p) => p[1][m]).filter(Number.isFinite);
+        if (a.length >= 6 && b.length >= 6) { const dif = media(a) - media(b); if (Math.abs(dif) >= min) res.push({ texto: `Deitando antes das 23h, você tem ${m === 'sono' ? hm(Math.abs(dif)) : Math.round(Math.abs(dif)) + ' pontos'} ${dif > 0 ? 'a mais' : 'a menos'} de ${rot} do que deitando mais tarde.`, positivo: dif > 0, forca: Math.abs(dif) / min, n: a.length + b.length }); }
+      }
+    }
+    // hábitos do diário
+    for (const e of efeitosDiario(dias, diario, cfg)) if (Number.isFinite(e.dif) && Math.abs(e.dif) >= 5) res.push({ texto: `Nos dias com “${e.nome.toLowerCase()}”, sua recuperação fica ${Math.abs(e.dif)} pontos ${e.dif > 0 ? 'maior' : 'menor'}.`, positivo: e.dif > 0, forca: Math.abs(e.dif) / 5, n: e.nSim + e.nNao });
+    return res.sort((a, b) => b.forca - a.forca);
+  }
+
+  // ---------- Metas e sequências ----------
+  function metas(dias, k, cfg = {}) {
+    const metaSono = (cfg.metaSono || 8) * 60 * 0.95, metaPassos = cfg.metaPassos || 7500, metaEx = cfg.metaExercicio || 30;
+    const [hD, mD] = (cfg.metaDeitar || '23:00').split(':').map(Number), limDeitar = ((hD * 60 + mD) - 18 * 60 + 1440) % 1440;
+    const defs = [
+      { k: 'sono', nome: `Dormir ${cfg.metaSono || 8}h`, f: (x) => (x.sono ? x.sono.minutos >= metaSono : null) },
+      { k: 'deitar', nome: `Deitar até ${cfg.metaDeitar || '23:00'}`, f: (x) => (x.sono ? minDesde18(x.sono.deitar) <= limDeitar : null) },
+      { k: 'passos', nome: `${metaPassos.toLocaleString('pt-BR')} passos`, f: (x) => (x.passos > 0 ? x.passos >= metaPassos : null), hoje: (x) => x.passos },
+      { k: 'exercicio', nome: `${metaEx} min de exercício`, f: (x) => (x.exercicio > 0 || x.passos > 0 ? (x.exercicio || 0) >= metaEx : null), hoje: (x) => x.exercicio },
+      { k: 'luz', nome: '30 min de luz do dia', f: (x) => (Number.isFinite(x.x.luz) ? x.x.luz >= 30 : null), opcional: true },
+    ];
+    return defs.map((g) => {
+      const status = (kk) => { const x = dias[kk]; return x ? g.f(x) : null; };
+      const sem = []; for (let i = 6; i >= 0; i--) sem.push(status(somaDias(k, -i)));
+      let seq = 0, i = status(k) === null || (status(k) === false && k === chaveDia(Date.now())) ? 1 : 0;
+      for (; i < 400; i++) { if (status(somaDias(k, -i)) === true) seq++; else break; }
+      let melhor = 0, atual = 0;
+      for (let j = 120; j >= 0; j--) { if (status(somaDias(k, -j)) === true) { atual++; melhor = Math.max(melhor, atual); } else atual = 0; }
+      const temDados = sem.some((v) => v !== null);
+      return { k: g.k, nome: g.nome, hoje: status(k), semana: sem, sequencia: seq, melhor, temDados, opcional: g.opcional };
+    }).filter((g) => g.temDados || !g.opcional);
+  }
+
+  // ---------- Helyx: efeito de um medicamento ----------
+  function efeitoPeriodo(dias, inicio, cfg = {}, n = 14) {
+    const bloco = (de, ate) => {
+      const hrv = [], fcr = [], sono = [], rec = [];
+      for (let i = de; i <= ate; i++) {
+        const kk = somaDias(inicio, i), x = dias[kk];
+        if (!x) continue;
+        if (Number.isFinite(x.hrv)) hrv.push(x.hrv);
+        if (Number.isFinite(x.fcRepouso)) fcr.push(x.fcRepouso);
+        if (x.sono) sono.push(x.sono.minutos);
+        const r = avaliarDia(dias, kk, cfg); if (r.recuperacao) rec.push(r.recuperacao.nota);
+      }
+      return { hrv: hrv.length >= 4 ? media(hrv) : NaN, fcr: fcr.length >= 4 ? media(fcr) : NaN, sono: sono.length >= 4 ? media(sono) : NaN, rec: rec.length >= 4 ? media(rec) : NaN };
+    };
+    return { antes: bloco(-n, -1), depois: bloco(1, n) };
+  }
+
+  const api = { cargaTreino, resumoCampo, serieMensal, descobertas, metas, efeitoPeriodo, nomeTreino, EXTRAS, esforco, necessidadeSono, planoSono, monitorSaude, idadeFluydra, efeitosDiario, HABITOS, idadeDe, lerTexto, mesclar, resumirDias, linhaDeBase, avaliarDia, serie, exportarHelyx, exemplo, chaveDia, somaDias, diaParaMs, hm, horaTexto, minDesde18, estagioDe, lerData, lerNumero };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FluydraCore = api;
 })(typeof window !== 'undefined' ? window : this);

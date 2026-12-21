@@ -7,11 +7,17 @@ App web (PWA), no estilo dos painéis de desempenho, que transforma os dados do 
 - **Início:** três mostradores (Sono %, Recuperação %, Esforço 0–21), esforço sugerido para o dia, plano de sono para a noite (Pico 100%, Desempenho 85% e Mínimo 70%, com horário de deitar), monitor de estresse 0–3, atividade e Coach. Tocar num mostrador abre o detalhe com gráficos de 7, 30 e 90 dias.
 - **Saúde:** Idade Fluydra e ritmo de envelhecimento, com o peso de cada hábito em anos; Monitor de Saúde (FC de repouso, HRV, respiração, oxigênio e temperatura do pulso dentro ou fora da *sua* faixa); VO₂ máx.
 - **Diário:** perguntas de sim/não sobre o dia (álcool, café tarde, tela na cama, treino…) e o efeito de cada hábito na sua recuperação.
+- **Treinos:** anéis de atividade, carga de treino (última semana × últimas 4 semanas), minutos por semana e por tipo, lista de treinos com duração, calorias, distância e FC.
+- **Saúde (ampliada):** descobertas automáticas, coração (FC caminhando, recuperação cardíaca, pressão, glicemia, alertas do relógio, ECG), mobilidade (estabilidade, velocidade, passo, assimetria, apoio duplo), corpo, rotina e ambiente (luz do dia, em pé, ruído, água, cafeína), mente, Helyx (consultas e efeito dos medicamentos) e tendências de 12 meses.
+- **Metas e sequências** na tela Início (sono, horário de deitar, passos, exercício, luz do dia).
+- **Relatório para o médico** (30 ou 90 dias), para imprimir ou salvar em PDF.
 - **Mais:** ajustes (meta de sono, nascimento, horário de acordar, FC máxima), guia do Atalho, respiração guiada, exportar para o Helyx e CSV, backup e restauração, dados de exemplo.
 
 ## Como os dados chegam
 
-Um **Atalho** do iPhone lê o app Saúde, monta linhas `TIPO|início|fim|valor`, copia tudo e abre o Fluydra em `.../#importar`; no Fluydra, um toque em **Colar e importar**. Tipos aceitos: `HRV`, `FCR`, `SONO`, `FC`, `RESP`, `SPO2`, `TEMP`, `VO2`, `PASSOS`, `ENERGIA`, `EXERCICIO`. O passo a passo está em **Mais → Configurar o Atalho**.
+Um **Atalho** do iPhone lê o app Saúde, monta linhas `TIPO|início|fim|valor`, copia tudo e abre o Fluydra em `.../#importar`; no Fluydra, um toque em **Colar e importar**. Tipos aceitos: `HRV`, `FCR`, `SONO`, `FC`, `RESP`, `SPO2`, `TEMP`, `VO2`, `PASSOS`, `ENERGIA`, `EXERCICIO`, `FCCAM`, `FCREC`, `ESTAB`, `VELCAM`, `PASSO`, `ASSIM`, `APOIO`, `LUZ`, `EMPE`, `RUIDO`, `DISTURB`, `PESO`, `IMC`, `GORDURA`, `PAS`, `PAD`, `GLICOSE`, `AGUA`, `CAFEINA`, `MENTE`.
+
+A **exportação completa do app Saúde** (.zip) traz também treinos, anéis de atividade, alertas do coração e ECGs. O **backup do Helyx** (.helyx) traz consultas, medicamentos e medições (pressão, peso, glicemia). O passo a passo está em **Mais → Configurar o Atalho**.
 
 ## Cálculos
 

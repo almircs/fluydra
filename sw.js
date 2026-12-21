@@ -1,5 +1,5 @@
 // Fluydra — funciona offline depois da primeira visita.
-const VERSAO = 'fluydra-2.5.0';
+const VERSAO = 'fluydra-3.0.0';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'core.js', 'saude-export.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

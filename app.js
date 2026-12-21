@@ -71,11 +71,318 @@
     $('#diaData').textContent = fmtData(diaAtual, { day: '2-digit', month: 'short', year: diaAtual.slice(0, 4) === hoje().slice(0, 4) ? undefined : 'numeric' }).replace('.', '').replace(' de ', ' ');
     $('#diaAnterior').disabled = !ks.length || diaAtual <= ks[0];
     $('#diaSeguinte').disabled = diaAtual >= hoje();
-    ({ inicio: desenharInicio, saude: desenharSaude, diario: desenharDiario, mais: desenharMais })[telaAtual]();
+    ({ inicio: desenharInicio, treinos: desenharTreinos, saude: desenharSaude, diario: desenharDiario, mais: desenharMais })[telaAtual]();
     if (!$('#sobreposta').hidden && sobAtual) abrirDetalhe(sobAtual, true);
   }
   $('#diaAnterior').addEventListener('click', () => { const ant = Object.keys(dias).sort().filter((k) => k < diaAtual).pop(); diaAtual = ant || C.somaDias(diaAtual, -1); desenhar(); });
   $('#diaSeguinte').addEventListener('click', () => { diaAtual = C.somaDias(diaAtual, 1); desenhar(); });
+
+  // ---------- metas ----------
+  const metasCfg = () => estado.cfg;
+
+  // ---------- Helyx ----------
+  function eventosHelyx(k) {
+    const hx = estado.helyx;
+    if (!hx) return [];
+    const ev = [];
+    for (const c of hx.consultas || []) if (c.date === k && c.status !== 'cancelada') ev.push({ tipo: 'consulta', texto: `Consulta${c.specialty ? ' ' + c.specialty : ''}${c.time ? ' ' + c.time : ''}` });
+    for (const m of hx.medicamentos || []) {
+      if (m.start_date === k) ev.push({ tipo: 'med', texto: `Início: ${m.name}` });
+      if (m.end_date === k) ev.push({ tipo: 'med', texto: `Fim: ${m.name}` });
+    }
+    return ev;
+  }
+  function proximaConsulta() {
+    const hx = estado.helyx;
+    if (!hx) return null;
+    const lim = C.somaDias(hoje(), 14);
+    return (hx.consultas || []).filter((c) => c.date >= hoje() && c.date <= lim && c.status !== 'cancelada').sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
+  }
+  function importarHelyx(texto) {
+    try {
+      const j = JSON.parse(texto);
+      if (j.formato !== 'helyx') return aviso('Este arquivo não é um backup do Helyx.');
+      const medicos = {}; for (const d of j.medicos || []) medicos[d.id] = d.name || d.nome || '';
+      const so = (o, campos) => { const r = {}; for (const c of campos) if (o[c] !== undefined && o[c] !== null && o[c] !== '') r[c] = o[c]; return r; };
+      const dataISO = (x) => (x ? String(x).slice(0, 10) : null);
+      estado.helyx = {
+        importadoEm: new Date().toISOString(),
+        consultas: (j.consultas || []).map((c) => Object.assign(so(c, ['time', 'specialty', 'status', 'location']), { date: dataISO(c.date), medico: medicos[c.doctor_id] || c.doctor_name || '' })).filter((c) => c.date),
+        medicamentos: (j.medicamentos || []).map((m) => Object.assign(so(m, ['name', 'dosage', 'schedule', 'frequency', 'status']), { start_date: dataISO(m.start_date), end_date: dataISO(m.end_date) })).filter((m) => m.name),
+      };
+      // medições do Helyx (pressão, peso, glicemia) entram como dados do Fluydra
+      const novas = [];
+      for (const m of j.medicoes || []) {
+        const t = Date.parse(String(m.measured_at || '').replace(' ', 'T'));
+        if (!Number.isFinite(t)) continue;
+        if (m.type === 'pressao' && m.value1 && m.value2) { novas.push(['pas', t, t, Number(m.value1)]); novas.push(['pad', t, t, Number(m.value2)]); }
+        else if (m.type === 'peso' && m.value1) novas.push(['peso', t, t, Number(m.value1)]);
+        else if (m.type === 'glicemia' && m.value1) novas.push(['glicose', t, t, Number(m.value1)]);
+      }
+      if (novas.length) estado.amostras = C.mesclar(estado.amostras, novas);
+      salvar(); recalcular(); desenhar();
+      aviso(`✓ Helyx: ${estado.helyx.consultas.length} consultas, ${estado.helyx.medicamentos.length} medicamentos${novas.length ? `, ${novas.length} medições` : ''}`);
+    } catch (e) { aviso('Não consegui ler o backup do Helyx: ' + e.message); }
+  }
+
+  // ---------- descobertas (calculadas uma vez por dia escolhido) ----------
+  let _desc = { k: null, n: 0, v: [] };
+  function descobertasCache() {
+    if (_desc.k !== diaAtual || _desc.n !== estado.amostras.length + Object.keys(estado.diario).length) _desc = { k: diaAtual, n: estado.amostras.length + Object.keys(estado.diario).length, v: C.descobertas(dias, diaAtual, estado.cfg, estado.diario) };
+    return _desc.v;
+  }
+
+  // ---------- TREINOS ----------
+  function aneisAtividade(a) {
+    const anelA = (r, frac, cor) => { const c = 2 * Math.PI * r; return `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${cor}" stroke-opacity=".18" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${cor}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${Math.max(0.01, c * Math.min(1, frac || 0))} ${c}" transform="rotate(-90 60 60)"/>`; };
+    const f = (v, m) => (v != null && m ? v / m : 0);
+    return `<div class="aneis-ativ"><svg viewBox="0 0 120 120">${anelA(50, f(a.mov, a.movMeta), '#ff3b5c')}${anelA(37, f(a.ex, a.exMeta), '#a6f300')}${anelA(24, f(a.pe, a.peMeta), '#22d3ee')}</svg>
+      <div class="aneis-txt"><div><i style="background:#ff3b5c"></i>Movimento <b>${a.mov ?? '–'}/${a.movMeta ?? '–'}</b> kcal</div><div><i style="background:#a6f300"></i>Exercício <b>${a.ex ?? '–'}/${a.exMeta ?? '–'}</b> min</div><div><i style="background:#22d3ee"></i>Em pé <b>${a.pe ?? '–'}/${a.peMeta ?? '–'}</b> h</div></div></div>`;
+  }
+  function desenharTreinos() {
+    const el = $('#tela-treinos');
+    if (!estado.amostras.length) { el.innerHTML = '<div class="cartao sub" style="margin-top:12px">Sem dados ainda. Importe a exportação do app Saúde (Mais → Importar arquivo) para ver seus treinos.</div>'; return; }
+    const d = dias[diaAtual] || { treinos: [] };
+    const c = C.cargaTreino(dias, diaAtual, estado.cfg);
+    let h = '';
+    const ontemD = dias[C.somaDias(diaAtual, -1)];
+    const an = d.aneis ? [d.aneis, ''] : ontemD && ontemD.aneis ? [ontemD.aneis, ' (ontem)'] : null;
+    if (an) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:8px">Anéis de atividade${an[1]}</div>${aneisAtividade(an[0])}</div>`;
+    // carga
+    const corFaixa = { abaixo: 'var(--rec-medio)', ideal: 'var(--rec-bom)', alta: 'var(--rec-medio)', risco: 'var(--rec-ruim)' };
+    const txtFaixa = { abaixo: 'Abaixo do seu habitual: o condicionamento pode cair se continuar assim.', ideal: 'Na faixa ideal: você treina no ritmo que o corpo está acostumado.', alta: 'Acima do habitual: atenção ao cansaço e à recuperação.', risco: 'Bem acima do habitual: risco maior de lesão e cansaço. Pegue mais leve.' };
+    h += `<div class="cartao"><div class="rot-maiusc">Carga de treino</div>`;
+    if (c.faixa) {
+      const pos = Math.min(100, (c.razao / 2) * 100);
+      h += `<div class="grande" style="margin-top:6px;color:${corFaixa[c.faixa]}">${n1(c.razao)}<small>× · ${({ abaixo: 'baixa', ideal: 'ideal', alta: 'alta', risco: 'muito alta' })[c.faixa]}</small></div>
+        <div class="regua carga"><div class="marcador" style="left:${pos}%"></div></div>
+        <div class="regua-rot pos"><span style="left:0">0</span><span style="left:40%">0,8</span><span style="left:65%">1,3</span><span style="left:75%">1,5</span><span style="left:100%">2+</span></div>
+        <p class="sub" style="margin:8px 0 0">${txtFaixa[c.faixa]} Esforço médio da última semana: ${n1(c.aguda)} · das últimas 4 semanas: ${n1(c.cronica)}.</p>`;
+    } else h += `<p class="sub" style="margin:6px 0 0">Precisa de pelo menos 10 dias de esforço nas últimas 4 semanas.</p>`;
+    h += `</div>`;
+    // semanas e tipos
+    const maxS = Math.max(...c.semanas, 1);
+    h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:10px">Minutos de exercício por semana</div><div class="zonas">${c.semanas.map((m, i) => `<div class="zona"><span>${i === 0 ? 'Esta semana' : i === 1 ? 'Semana passada' : `${i} semanas atrás`}</span><span class="b" style="width:${(m / maxS) * 100}%;background:${m >= 150 ? 'var(--rec-bom)' : 'var(--esforco)'}"></span><span class="t">${m} min</span></div>`).join('')}</div>
+      <p class="sub" style="margin:8px 0 0">Referência: pelo menos 150 min por semana de atividade moderada.</p>`;
+    const tipos = Object.entries(c.porTipo).sort((a, b) => b[1] - a[1]);
+    if (tipos.length) h += `<div class="legenda" style="margin-top:10px">${tipos.map(([t, m]) => `<span><b style="color:var(--texto)">${esc(t)}</b> ${C.hm(m)}</span>`).join('')}</div><p class="sub" style="margin:4px 0 0">Últimas 4 semanas, por tipo.</p>`;
+    h += `</div>`;
+    // lista
+    h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Treinos (90 dias)</div>`;
+    if (!c.treinos.length) h += `<p class="sub" style="margin:6px 0 0">Nenhum treino encontrado. Os treinos vêm da exportação completa do app Saúde.</p>`;
+    h += c.treinos.slice(0, 40).map((t) => `<div class="treino"><div><b>${esc(t.tipo)}</b><span class="sub"> · ${fmtData(C.chaveDia(t.ini), { weekday: 'short', day: '2-digit', month: '2-digit' })} ${fmtHora(t.ini)}</span></div>
+      <div class="treino-n"><span>${C.hm(t.min || 0)}</span>${t.kcal ? `<span>${t.kcal} kcal</span>` : ''}${t.dist ? `<span>${n1(t.dist)} km</span>` : ''}${t.fcMed ? `<span>FC ${t.fcMed}${t.fcMax ? `/${t.fcMax}` : ''}</span>` : ''}</div></div>`).join('');
+    h += `</div>`;
+    el.innerHTML = h;
+  }
+
+  // ---------- SAÚDE: cartões extras ----------
+  function saudeExtras() {
+    const k = diaAtual;
+    const R = (f, n) => C.resumoCampo(dias, k, f, n);
+    const tend = (r, casas = 0, un = '', menorMelhor = false) => {
+      if (!Number.isFinite(r.media) || !Number.isFinite(r.anterior)) return '';
+      const dif = r.media - r.anterior;
+      if (Math.abs(dif) < 10 ** -casas / 2) return ' · estável';
+      const bom = menorMelhor ? dif < 0 : dif > 0;
+      return ` · <span style="color:${bom ? 'var(--rec-bom)' : 'var(--rec-medio)'}">${dif > 0 ? '▲' : '▼'} ${fmtV(Math.abs(dif), casas)}${un}</span> vs. 3 meses antes`;
+    };
+    const linha = (nome, r, casas, un, ref, menorMelhor, alerta) => (r.ultimo ? `<div class="linha-metr"><span class="n">${nome}</span><span class="val" ${alerta ? 'style="color:var(--rec-ruim)"' : ''}>${fmtV(r.ultimo.v, casas)} <small>${un}</small></span>
+      <span class="cmp">média 30 dias ${fmtV(r.media, casas)}${un ? ' ' + un : ''}${tend(r, casas, un ? ' ' + un : '', menorMelhor)}${ref ? ` · ref ${ref}` : ''}</span></div>` : '');
+    let h = '';
+
+    // descobertas
+    const desc = descobertasCache();
+    h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:6px">Descobertas</div>${desc.length ? desc.slice(0, 8).map((x) => `<p style="margin:0 0 8px"><span style="color:${x.positivo ? 'var(--rec-bom)' : 'var(--rec-medio)'}">◆</span> ${esc(x.texto)} <span class="sub">(${x.n} dias)</span></p>`).join('') : '<p class="sub" style="margin:0">Ainda sem padrões fortes. Com algumas semanas de dados (e o diário respondido), o Fluydra mostra o que mais muda o seu sono e a sua recuperação.</p>'}
+      <p class="sub" style="margin:4px 0 0">Comparações dos últimos 120 dias. Mostram associação, não causa.</p></div>`;
+
+    // coração
+    const fccam = R((x) => x.x.fccam), fcrec = R((x) => x.x.fcrec, 60), pas = R((x) => x.x.pas, 30), pad = R((x) => x.x.pad, 30), gli = R((x) => x.x.glicose, 30);
+    const alertas = [], ecgs = [];
+    for (let i = 0; i < 365; i++) { const x = dias[C.somaDias(k, -i)]; if (!x) continue; alertas.push(...(x.alertas || [])); ecgs.push(...(x.ecgs || [])); }
+    const nomeAl = { alta: 'FC alta', baixa: 'FC baixa', irregular: 'Ritmo irregular', hipertensao: 'Possível hipertensão', apneia: 'Possível apneia do sono' };
+    let pa = '';
+    if (pas.ultimo && pad.ultimo) {
+      const s = pas.ultimo.v, d2 = pad.ultimo.v;
+      const cls = s >= 140 || d2 >= 90 ? ['var(--rec-ruim)', 'alta — converse com seu médico'] : s >= 120 || d2 >= 80 ? ['var(--rec-medio)', 'acima do ideal'] : ['var(--rec-bom)', 'ideal'];
+      pa = `<div class="linha-metr"><span class="n">Pressão arterial</span><span class="val" style="color:${cls[0]}">${Math.round(s)}/${Math.round(d2)} <small>mmHg</small></span><span class="cmp">${cls[1]} · média 30 dias ${fmtV(pas.media)}/${fmtV(pad.media)} · ref ideal abaixo de 120/80 · medida em ${fmtData(pas.ultimo.data, { day: '2-digit', month: '2-digit' })}</span></div>`;
+    }
+    const corpoCor = fccam.ultimo || fcrec.ultimo || pa || gli.ultimo || alertas.length || ecgs.length;
+    if (corpoCor) {
+      h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Coração</div>
+        ${linha('FC média caminhando', fccam, 0, 'bpm', '', true)}
+        ${linha('Recuperação cardíaca (1 min)', fcrec, 0, 'bpm', 'queda acima de 12', false, fcrec.ultimo && fcrec.ultimo.v <= 12)}
+        ${pa}
+        ${linha('Glicemia', gli, 0, 'mg/dL', 'jejum 70–99', false, gli.ultimo && gli.ultimo.v >= 126)}
+        <div class="linha-metr"><span class="n">Alertas do relógio (12 meses)</span><span class="val">${alertas.length}</span><span class="cmp">${alertas.length ? alertas.sort((a, b) => b.ini - a.ini).slice(0, 5).map((a) => `${nomeAl[a.tipo] || a.tipo} em ${fmtData(C.chaveDia(a.ini), { day: '2-digit', month: '2-digit', year: '2-digit' })}`).join(' · ') : 'nenhum alerta de FC alta, baixa ou ritmo irregular'}</span></div>
+        ${ecgs.length ? `<div class="linha-metr"><span class="n">ECGs (12 meses)</span><span class="val">${ecgs.length}</span><span class="cmp">${ecgs.sort((a, b) => b.ini - a.ini).slice(0, 5).map((e) => `${fmtData(C.chaveDia(e.ini), { day: '2-digit', month: '2-digit', year: '2-digit' })}: ${esc(e.classe)}`).join(' · ')}</span></div>` : ''}
+        <p class="sub" style="margin:8px 0 0">FC caminhando mais baixa com o tempo indica melhor condicionamento. Na recuperação cardíaca, quanto mais a FC cai no 1º minuto após o exercício, melhor.</p></div>`;
+    }
+
+    // mobilidade
+    const mob = [
+      ['Estabilidade ao caminhar', R((x) => x.x.estab), 0, '%', '', false],
+      ['Velocidade ao caminhar', R((x) => x.x.velcam), 1, 'km/h', '3,6 ou mais', false],
+      ['Comprimento do passo', R((x) => x.x.passo), 0, 'cm', '', false],
+      ['Assimetria ao caminhar', R((x) => x.x.assim), 1, '%', 'quanto menor, melhor', true],
+      ['Apoio duplo', R((x) => x.x.apoio), 1, '%', '20–40', true],
+      ['Velocidade em escadas', R((x) => x.x.escada), 2, 'm/s', '', false],
+      ['Caminhada de 6 min (estimada)', R((x) => x.x.c6min, 90), 0, 'm', '', false],
+    ].filter((m) => m[1].ultimo);
+    if (mob.length) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Mobilidade</div>${mob.map((m) => linha(m[0], m[1], m[2], m[3], m[4], m[5], m[0] === 'Velocidade ao caminhar' && m[1].ultimo.v < 2.9)).join('')}
+      <p class="sub" style="margin:8px 0 0">O iPhone mede o jeito de caminhar quando você anda com ele no bolso. Queda na velocidade ou na estabilidade ao longo dos meses vale atenção. Exercícios de equilíbrio e força nas pernas ajudam.</p></div>`;
+
+    // corpo
+    const peso = R((x) => x.x.peso, 30), imc = R((x) => x.x.imc, 30), gord = R((x) => x.x.gordura, 30);
+    if (peso.ultimo || imc.ultimo || gord.ultimo) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Corpo</div>
+      ${linha('Peso', peso, 1, 'kg', '', false)}${linha('IMC', imc, 1, '', '18,5–24,9', false, imc.ultimo && (imc.ultimo.v >= 30 || imc.ultimo.v < 18.5))}${linha('Gordura corporal', gord, 1, '%', '', true)}</div>`;
+
+    // rotina e ambiente
+    const luz = R((x) => x.x.luz, 7), empe = R((x) => x.x.empe, 7), ruido = R((x) => x.x.ruido, 7), fone = R((x) => x.x.fone, 7), agua = R((x) => x.x.agua, 7), caf = R((x) => x.x.cafeina, 7);
+    const rot = [
+      luz.ultimo && linha('Luz do dia', luz, 0, 'min', '30 min ou mais, de manhã', false),
+      empe.ultimo && linha('Tempo em pé', empe, 0, 'min', '', false),
+      ruido.ultimo && linha('Ruído ambiente', ruido, 0, 'dB', 'abaixo de 80', true, ruido.ultimo.v >= 80),
+      fone.ultimo && linha('Volume do fone', fone, 0, 'dB', 'abaixo de 80', true, fone.ultimo.v >= 80),
+      agua.ultimo && linha('Água', agua, 0, 'mL', '', false),
+      caf.ultimo && linha('Cafeína', caf, 0, 'mg', 'até 400 mg/dia', true, caf.ultimo.v > 400),
+    ].filter(Boolean);
+    if (rot.length) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Rotina e ambiente <span class="sub">(média 7 dias)</span></div>${rot.join('')}</div>`;
+
+    // mente
+    const mente = R((x) => x.x.mente, 7), humor = R((x) => x.x.humor, 30);
+    if (mente.ultimo || humor.ultimo) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:4px">Mente</div>${linha('Atenção plena', mente, 0, 'min', '', false)}${linha('Estado de espírito', humor, 1, '', '−1 a +1', false)}
+      <button class="btn sec largo" data-acao="respirar">Respiração guiada</button></div>`;
+
+    // Helyx
+    h += helyxCartao();
+    h += `<button class="btn sec largo" data-acao="tendencias" style="margin-bottom:12px">Ver tendências de 12 meses</button>`;
+    return h;
+  }
+
+  function helyxCartao() {
+    const hx = estado.helyx;
+    if (!hx) return `<div class="cartao"><div class="rot-maiusc">Helyx</div><p class="sub" style="margin:6px 0 10px">Importe um backup do Helyx (arquivo .helyx) para ver consultas e medicamentos no calendário e o efeito de cada remédio no seu sono e na sua recuperação. Pressão, peso e glicemia anotados no Helyx também entram aqui.</p><button class="btn sec largo" data-acao="importarHelyx">Importar backup do Helyx</button></div>`;
+    const ativos = hx.medicamentos.filter((m) => m.status !== 'encerrado' && m.status !== 'suspenso');
+    const recentes = hx.medicamentos.filter((m) => m.start_date && m.start_date >= C.somaDias(hoje(), -180)).sort((a, b) => b.start_date.localeCompare(a.start_date));
+    const efeito = (m) => {
+      const e = C.efeitoPeriodo(dias, m.start_date, estado.cfg);
+      const p = [];
+      const dd = (a, b, rot, un, menor) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return; const d = b - a; if (Math.abs(d) < (un === 'min' ? 10 : 1)) { p.push(`${rot} igual`); return; } p.push(`${rot} <span style="color:${(menor ? d < 0 : d > 0) ? 'var(--rec-bom)' : 'var(--rec-medio)'}">${d > 0 ? '▲' : '▼'} ${un === 'min' ? C.hm(Math.abs(d)) : Math.round(Math.abs(d)) + ' ' + un}</span>`); };
+      dd(e.antes.hrv, e.depois.hrv, 'HRV', 'ms'); dd(e.antes.fcr, e.depois.fcr, 'FC rep.', 'bpm', true); dd(e.antes.sono, e.depois.sono, 'sono', 'min'); dd(e.antes.rec, e.depois.rec, 'recuperação', 'pts');
+      return p.length ? p.join(' · ') : 'sem dados suficientes 14 dias antes e depois';
+    };
+    const consultas = hx.consultas.filter((c) => c.status !== 'cancelada').sort((a, b) => b.date.localeCompare(a.date));
+    const futuras = consultas.filter((c) => c.date >= hoje()).reverse(), passadas = consultas.filter((c) => c.date < hoje()).slice(0, 3);
+    return `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Helyx</span><span class="sub">importado em ${new Date(hx.importadoEm).toLocaleDateString('pt-BR')}</span></div>
+      ${futuras.length ? `<div class="linha-metr"><span class="n">Próximas consultas</span><span class="val">${futuras.length}</span><span class="cmp">${futuras.slice(0, 4).map((c) => `${fmtData(c.date, { day: '2-digit', month: '2-digit' })}${c.time ? ' ' + c.time : ''} ${esc(c.specialty || '')}${c.medico ? ' (' + esc(c.medico) + ')' : ''}`).join(' · ')}</span></div>` : ''}
+      ${passadas.length ? `<div class="linha-metr"><span class="n">Últimas consultas</span><span class="val"></span><span class="cmp">${passadas.map((c) => `${fmtData(c.date, { day: '2-digit', month: '2-digit', year: '2-digit' })} ${esc(c.specialty || '')}`).join(' · ')}</span></div>` : ''}
+      <div class="linha-metr"><span class="n">Medicamentos em uso</span><span class="val">${ativos.length}</span><span class="cmp">${ativos.slice(0, 8).map((m) => esc(m.name + (m.dosage ? ' ' + m.dosage : ''))).join(' · ') || '—'}</span></div>
+      ${recentes.slice(0, 4).map((m) => `<div class="linha-metr"><span class="n">${esc(m.name)}</span><span class="val" style="font-size:13px">desde ${fmtData(m.start_date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span><span class="cmp">14 dias depois vs. antes: ${efeito(m)}</span></div>`).join('')}
+      <p class="sub" style="margin:8px 0 0">Mudanças após começar um remédio podem ter outras causas. Não altere nenhum medicamento sem falar com o seu médico.</p>
+      <button class="btn sec largo" data-acao="importarHelyx">Atualizar do Helyx</button></div>`;
+  }
+
+  // ---------- TENDÊNCIAS ----------
+  function desenharTendencias(el) {
+    const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const series = [
+      ['Sono por noite', (x) => (x.sono ? x.sono.minutos / 60 : NaN), 'h', 1, 'var(--sono)', 'barras'],
+      ['Recuperação', (x) => { const r = C.avaliarDia(dias, x.data, estado.cfg); return r.recuperacao ? r.recuperacao.nota : NaN; }, '%', 0, 'var(--rec-bom)', 'barras'],
+      ['HRV', (x) => x.hrv, 'ms', 0, 'var(--rem)', 'linha'],
+      ['FC de repouso', (x) => x.fcRepouso, 'bpm', 0, 'var(--essencial)', 'linha'],
+      ['Passos por dia', (x) => (x.passos > 0 ? x.passos : NaN), '', 0, 'var(--esforco)', 'barras'],
+      ['FC média caminhando', (x) => x.x.fccam, 'bpm', 0, 'var(--essencial)', 'linha'],
+      ['Velocidade ao caminhar', (x) => x.x.velcam, 'km/h', 1, 'var(--esforco)', 'linha'],
+      ['Peso', (x) => x.x.peso, 'kg', 1, 'var(--sono)', 'linha'],
+      ['VO₂ máx.', (x) => x.vo2max, '', 1, 'var(--rec-bom)', 'linha'],
+    ];
+    el.innerHTML = `<p class="sub" style="text-align:center">Média de cada mês, até ${fmtData(diaAtual, { day: '2-digit', month: 'long', year: 'numeric' })}</p><div id="tendGraf"></div>`;
+    const area = $('#tendGraf');
+    for (const [nome, f, un, casas, cor, tipo] of series) {
+      const sm = C.serieMensal(dias, diaAtual, f, 12);
+      const comValor = sm.filter((p) => Number.isFinite(p.v));
+      if (comValor.length < 2) continue;
+      const pts = sm.map((p) => { const [a, m] = p.mes.split('-').map(Number); return { rot: MES[m - 1], rotLongo: `${MES[m - 1]} ${a}`, v: { v: p.v }, extra: `<div style="color:var(--texto2)">${p.n} dias com dados</div>` }; });
+      const prim = comValor[0].v, ult = comValor[comValor.length - 1].v;
+      const div = document.createElement('div'); div.className = 'cartao grafico';
+      div.innerHTML = `<h3>${nome}</h3><div class="sub">último mês ${fmtV(ult, casas)} ${un} · primeiro mês com dados ${fmtV(prim, casas)} ${un}</div><div class="area"></div>`;
+      area.appendChild(div);
+      grafico(div.querySelector('.area'), { tipo, pontos: pts, unidade: un, casas, series: [{ k: 'v', nome, cor, fmt: (v) => `${fmtV(v, casas)} ${un}` }] });
+    }
+    if (!area.children.length) area.innerHTML = '<div class="cartao sub">Precisa de pelo menos 2 meses com dados. Importe a exportação completa do app Saúde para ver o histórico.</div>';
+  }
+
+  // ---------- RELATÓRIO PARA O MÉDICO ----------
+  let relDias = 30;
+  function desenharRelatorio(el) {
+    const fim = diaAtual, ini = C.somaDias(fim, -(relDias - 1));
+    const lista = []; for (let i = relDias - 1; i >= 0; i--) { const kk = C.somaDias(fim, -i); if (dias[kk]) lista.push(dias[kk]); }
+    const est = (f) => { const v = lista.map(f).filter(Number.isFinite); if (!v.length) return null; return { med: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v), n: v.length }; };
+    const L = (nome, e, casas, un, ref) => (e ? `<tr><td>${nome}</td><td><b>${fmtV(e.med, casas)}</b> <small>${un}</small></td><td>${fmtV(e.min, casas)}–${fmtV(e.max, casas)}</td><td>${ref || ''}</td><td class="col-dias">${e.n}</td></tr>` : '');
+    const rec = est((x) => { const r = C.avaliarDia(dias, x.data, estado.cfg); return r.recuperacao ? r.recuperacao.nota : NaN; });
+    const alertas = lista.flatMap((x) => x.alertas || []), ecgs = lista.flatMap((x) => x.ecgs || []), treinos = lista.flatMap((x) => x.treinos || []);
+    const nomeAl = { alta: 'FC alta', baixa: 'FC baixa', irregular: 'Ritmo irregular', hipertensao: 'Possível hipertensão', apneia: 'Possível apneia do sono' };
+    const idade = C.idadeDe(estado.cfg, fim);
+    const hx = estado.helyx;
+    const meds = hx ? hx.medicamentos.filter((m) => m.status !== 'encerrado' && m.status !== 'suspenso') : [];
+    el.innerHTML = `<div class="nao-imprimir"><div class="segmentado" id="relPer">${[30, 90].map((n) => `<button data-n="${n}" class="${n === relDias ? 'ativo' : ''}">${n} dias</button>`).join('')}<button data-acao="imprimir">Imprimir / PDF</button></div>
+        <p class="sub" style="text-align:center;margin:-4px 0 10px">No iPhone: Imprimir → abra a prévia com dois dedos (zoom) → Compartilhar → Salvar em Arquivos. No PC: Imprimir → Salvar como PDF.</p></div>
+      <div class="relatorio" id="relatorio">
+        <h1>Relatório de saúde — Fluydra</h1>
+        <p>Período: <b>${fmtData(ini, { day: '2-digit', month: '2-digit', year: 'numeric' })} a ${fmtData(fim, { day: '2-digit', month: '2-digit', year: 'numeric' })}</b> (${relDias} dias, ${lista.length} com dados)${idade ? ` · Idade: ${idade} anos` : ''} · Gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
+        <p class="pequeno">Dados do Apple Watch/iPhone (app Saúde), organizados pelo Fluydra. Medidas de relógio são estimativas, não exames.</p>
+        <h2>Sinais vitais e sono</h2>
+        <table><thead><tr><th>Medida</th><th>Média</th><th>Mín–máx</th><th>Ref.</th><th class="col-dias">Dias</th></tr></thead><tbody>
+          ${L('FC de repouso', est((x) => x.fcRepouso), 0, 'bpm', '60–100')}
+          ${L('HRV (SDNN)', est((x) => x.hrv), 0, 'ms', 'individual')}
+          ${L('Frequência respiratória (sono)', est((x) => x.respiracao), 1, 'rpm', '12–20')}
+          ${L('Saturação de O₂', est((x) => x.oxigenio), 0, '%', '95–100')}
+          ${L('Temperatura do pulso (sono)', est((x) => x.temperatura), 1, '°C', 'individual')}
+          ${L('Distúrbios respiratórios (sono)', est((x) => x.disturbios), 1, '/h', '')}
+          ${L('Sono por noite', est((x) => (x.sono ? x.sono.minutos / 60 : NaN)), 1, 'h', idade >= 65 ? '7–8' : '7–9')}
+          ${L('Eficiência do sono', est((x) => (x.sono ? x.sono.eficiencia * 100 : NaN)), 0, '%', '≥ 85')}
+          ${L('Recuperação (índice Fluydra)', rec, 0, '%', '')}
+        </tbody></table>
+        <h2>Coração e corpo</h2>
+        <table><thead><tr><th>Medida</th><th>Média</th><th>Mín–máx</th><th>Ref.</th><th class="col-dias">Dias</th></tr></thead><tbody>
+          ${L('Pressão sistólica', est((x) => x.x.pas), 0, 'mmHg', '< 120')}
+          ${L('Pressão diastólica', est((x) => x.x.pad), 0, 'mmHg', '< 80')}
+          ${L('Glicemia', est((x) => x.x.glicose), 0, 'mg/dL', 'jejum 70–99')}
+          ${L('FC média caminhando', est((x) => x.x.fccam), 0, 'bpm', '')}
+          ${L('Recuperação cardíaca 1 min', est((x) => x.x.fcrec), 0, 'bpm', '> 12')}
+          ${L('VO₂ máx.', est((x) => x.vo2max), 1, 'mL/kg/min', '')}
+          ${L('Peso', est((x) => x.x.peso), 1, 'kg', '')}
+          ${L('IMC', est((x) => x.x.imc), 1, 'kg/m²', '18,5–24,9')}
+        </tbody></table>
+        <h2>Atividade e mobilidade</h2>
+        <table><thead><tr><th>Medida</th><th>Média</th><th>Mín–máx</th><th>Ref.</th><th class="col-dias">Dias</th></tr></thead><tbody>
+          ${L('Passos por dia', est((x) => (x.passos > 0 ? x.passos : NaN)), 0, 'passos', '≥ 7.500')}
+          ${L('Exercício por dia', est((x) => (x.exercicio > 0 ? x.exercicio : NaN)), 0, 'min', '≥ 150/semana')}
+          ${L('Velocidade ao caminhar', est((x) => x.x.velcam), 1, 'km/h', '≥ 3,6')}
+          ${L('Estabilidade ao caminhar', est((x) => x.x.estab), 0, '%', '')}
+          ${L('Assimetria ao caminhar', est((x) => x.x.assim), 1, '%', '')}
+        </tbody></table>
+        <p>Treinos no período: <b>${treinos.length}</b>${treinos.length ? ` (${C.hm(treinos.reduce((a, t) => a + (t.min || 0), 0))} no total)` : ''}.</p>
+        <h2>Alertas e ECG</h2>
+        <p>${alertas.length ? alertas.sort((a, b) => a.ini - b.ini).map((a) => `${nomeAl[a.tipo] || a.tipo} em ${new Date(a.ini).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`).join('; ') : 'Nenhum alerta de FC alta, baixa ou ritmo irregular no período.'}</p>
+        ${ecgs.length ? `<p>ECGs: ${ecgs.map((e) => `${new Date(e.ini).toLocaleDateString('pt-BR')} — ${esc(e.classe)}`).join('; ')}</p>` : ''}
+        ${meds.length ? `<h2>Medicamentos em uso (Helyx)</h2><p>${meds.map((m) => esc([m.name, m.dosage, m.schedule || m.frequency].filter(Boolean).join(' '))).join('; ')}</p>` : ''}
+        <h2>Gráficos do período</h2>
+        <div id="relGraf"></div>
+        <p class="pequeno">Referências gerais para adultos. HRV e temperatura do pulso devem ser comparadas com o próprio histórico. Este relatório não substitui avaliação médica.</p>
+      </div>`;
+    $$('#relPer button[data-n]').forEach((b) => b.addEventListener('click', () => { relDias = Number(b.dataset.n); desenharRelatorio(el); }));
+    // gráficos simples do período
+    const serie = C.serie(dias, fim, relDias, estado.cfg);
+    const pts = serie.map((r) => ({ rot: fmtData(r.data, { day: '2-digit', month: '2-digit' }), rotLongo: fmtData(r.data, { day: '2-digit', month: '2-digit' }), r, v: { sono: r.dia.sono ? r.dia.sono.minutos / 60 : NaN, fcr: r.dia.fcRepouso, hrv: r.dia.hrv } }));
+    const g = $('#relGraf');
+    for (const [nome, k2, un, cor, tipo] of [['Sono (horas)', 'sono', 'h', 'var(--sono)', 'barras'], ['FC de repouso (bpm)', 'fcr', 'bpm', 'var(--essencial)', 'linha'], ['HRV (ms)', 'hrv', 'ms', 'var(--rem)', 'linha']]) {
+      if (!pts.some((p) => Number.isFinite(p.v[k2]))) continue;
+      const d = document.createElement('div'); d.className = 'rel-graf'; d.innerHTML = `<h3>${nome}</h3><div class="area"></div>`; g.appendChild(d);
+      grafico(d.querySelector('.area'), { tipo, pontos: pts, unidade: un, casas: k2 === 'sono' ? 1 : 0, series: [{ k: k2, nome, cor }] });
+    }
+  }
 
   // ---------- calendário ----------
   let calMes = null; // 'AAAA-MM'
@@ -110,8 +417,10 @@
         else { cor = 'var(--texto2)'; titulo = 'Com dados'; }
         if (r.dia.sono) titulo += ` · sono ${C.hm(r.dia.sono.minutos)}`;
       }
+      const evs = eventosHelyx(k);
+      if (evs.length) titulo += ' · ' + evs.map((e) => e.texto).join(' · ');
       h += `<button class="cal-dia ${k === diaAtual ? 'sel' : ''} ${k === hoje() ? 'hoje' : ''} ${dias[k] ? '' : 'vazio'}" data-k="${k}" ${futuro ? 'disabled' : ''} title="${titulo}">
-        <span class="n">${d}</span>${cor ? `<i style="background:${cor}"></i>` : ''}${nota !== '' ? `<small>${nota}</small>` : ''}</button>`;
+        <span class="n">${d}</span>${evs.length ? `<b class="cal-ev" title="${esc(evs.map((e) => e.texto).join(', '))}">${evs.some((e) => e.tipo === 'consulta') ? '✚' : '●'}</b>` : ''}${cor ? `<i style="background:${cor}"></i>` : ''}${nota !== '' ? `<small>${nota}</small>` : ''}</button>`;
     }
     $('#calGrade').innerHTML = h;
     const comDados = Object.keys(dias).filter((k) => k.startsWith(calMes)).length;
@@ -277,6 +586,25 @@
       <div class="mini"><div class="rot">Calorias ativas</div><div class="v">${d.energia ? Math.round(d.energia) : '–'}<small>kcal</small></div></div>
       <div class="mini"><div class="rot">Exercício</div><div class="v">${d.exercicio ? Math.round(d.exercicio) : '–'}<small>min</small></div></div></div></div>`;
 
+    // Metas e sequências
+    const mts = C.metas(dias, diaAtual, metasCfg());
+    if (mts.length) h += `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Metas</span><span class="sub">últimos 7 dias</span></div>
+      ${mts.map((g) => `<div class="meta"><span class="meta-st ${g.hoje === true ? 'ok' : g.hoje === false ? 'nao' : ''}">${g.hoje === true ? '✓' : g.hoje === false ? '✕' : '…'}</span>
+        <span class="meta-nome">${g.nome}${g.sequencia >= 2 ? ` <span class="seq">🔥 ${g.sequencia} dias</span>` : ''}</span>
+        <span class="meta-sem">${g.semana.map((v) => `<i class="${v === true ? 'ok' : v === false ? 'nao' : ''}"></i>`).join('')}</span></div>`).join('')}
+      <p class="sub" style="margin:8px 0 0">Melhor sequência (120 dias): ${mts.map((g) => `${g.nome.toLowerCase()} ${g.melhor}`).join(' · ')}. Ajuste as metas em Mais.</p></div>`;
+
+    // Próxima consulta (Helyx)
+    const prox = proximaConsulta();
+    if (prox) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Próxima consulta</span><span class="seta">›</span></div>
+      <div class="grande" style="font-size:22px">${fmtData(prox.date, { weekday: 'long', day: '2-digit', month: 'long' })}${prox.time ? ` · ${prox.time}` : ''}</div>
+      <p class="sub" style="margin:4px 0 0">${esc([prox.specialty, prox.medico, prox.location].filter(Boolean).join(' · ') || 'Consulta')} — do Helyx. O relatório para o médico está em Mais.</p></div>`;
+
+    // Descobertas
+    const desc = descobertasCache();
+    if (desc.length) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Descobertas</span><span class="seta">›</span></div>
+      ${desc.slice(0, 2).map((x) => `<p style="margin:0 0 8px"><span style="color:${x.positivo ? 'var(--rec-bom)' : 'var(--rec-medio)'}">◆</span> ${esc(x.texto)}</p>`).join('')}</div>`;
+
     // Diário
     const resp = estado.diario[diaAtual];
     if (!resp || !Object.keys(resp).length) h += `<div class="cartao toque" data-ir="diario"><div class="cartao-topo"><span class="rot-maiusc">Diário</span><span class="seta">›</span></div><p class="sub" style="margin:0">Responda em 20 segundos o que você fez ontem (café, álcool, tela, treino…). Com o tempo o Fluydra mostra o que mais afeta a sua recuperação.</p></div>`;
@@ -290,11 +618,13 @@
   let sobAtual = null;
   function abrirDetalhe(tipo, redesenho) {
     sobAtual = tipo;
-    const t = { sono: 'Sono', recuperacao: 'Recuperação', esforco: 'Esforço', estresse: 'Estresse', guia: 'Atalho do iPhone' }[tipo];
+    const t = { sono: 'Sono', recuperacao: 'Recuperação', esforco: 'Esforço', estresse: 'Estresse', guia: 'Atalho do iPhone', tendencias: 'Tendências', relatorio: 'Relatório' }[tipo];
     $('#sobTitulo').textContent = t;
     $('#sobreposta').hidden = false;
     const el = $('#sobConteudo');
     if (tipo === 'guia') { el.innerHTML = guiaHtml(); return; }
+    if (tipo === 'tendencias') { desenharTendencias(el); return; }
+    if (tipo === 'relatorio') { desenharRelatorio(el); return; }
     const r = avaliar(diaAtual), d = r.dia, b = r.base;
     const titData = `<div class="sub" style="text-align:center">${fmtData(diaAtual, { weekday: 'long', day: '2-digit', month: 'long' })}</div>`;
     let h = titData;
@@ -551,6 +881,7 @@
     for (let i = 0; i < 120; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x && Number.isFinite(x.vo2max)) { vo2.push([x.data, x.vo2max]); break; } }
     if (vo2.length) h += `<div class="cartao"><div class="rot-maiusc">VO₂ máx. (condicionamento cardiorrespiratório)</div><div class="grande" style="margin-top:6px">${n1(vo2[0][1])}<small>mL/kg/min · medido em ${fmtData(vo2[0][0], { day: '2-digit', month: '2-digit' })}</small></div>
       <p class="sub" style="margin:6px 0 0">O Apple Watch estima o VO₂ máx. em caminhadas ou corridas ao ar livre. É um dos marcadores mais ligados à longevidade.</p></div>`;
+    h += saudeExtras();
     el.innerHTML = h;
     const nasc = $('#nascRapido');
     if (nasc) nasc.addEventListener('change', () => { if (nasc.value) { estado.cfg.nascimento = nasc.value; salvar(); desenharSaude(); } });
@@ -592,6 +923,9 @@
         <label class="campo">Data de nascimento<input type="date" id="cfgNasc" value="${c.nascimento || ''}"></label>
         <label class="campo">Horário de acordar<input type="time" id="cfgAcordar" value="${c.acordar || ''}" placeholder="automático"></label>
         <label class="campo">Tema<select id="cfgTema"><option value="holo">Holográfico</option><option value="classico">Clássico</option></select></label>
+        <label class="campo">Meta de passos<input type="number" id="cfgPassos" min="1000" max="30000" step="500" value="${c.metaPassos || 7500}"></label>
+        <label class="campo">Meta de exercício (min)<input type="number" id="cfgEx" min="5" max="180" step="5" value="${c.metaExercicio || 30}"></label>
+        <label class="campo">Deitar até<input type="time" id="cfgDeitar" value="${c.metaDeitar || '23:00'}"></label>
         <label class="campo">FC máxima (opcional)<input type="number" id="cfgFcMax" min="120" max="220" value="${c.fcMax || ''}" placeholder="${C.idadeDe(c, hoje()) ? Math.round(208 - 0.7 * C.idadeDe(c, hoje())) : 'automática'}"></label>
         <p class="sub" style="margin:4px 0 0">Sem horário de acordar, o Fluydra usa a média das suas últimas noites. A FC máxima padrão é estimada pela idade (208 − 0,7 × idade).</p>
       </div>
@@ -599,6 +933,9 @@
         <button class="bloco" data-acao="guia"><span class="ico">⚡</span>Configurar o Atalho</button>
         <button class="bloco" data-acao="importar"><span class="ico">⬇</span>Importar do Atalho</button>
         <button class="bloco" data-acao="respirar"><span class="ico">◎</span>Respiração guiada</button>
+        <button class="bloco" data-acao="relatorio"><span class="ico">🩺</span>Relatório para o médico</button>
+        <button class="bloco" data-acao="tendencias"><span class="ico">📈</span>Tendências de 12 meses</button>
+        <button class="bloco" data-acao="importarHelyx"><span class="ico">✚</span>Importar backup do Helyx</button>
         <button class="bloco" data-acao="helyx"><span class="ico">⇪</span>Exportar para o Helyx</button>
         <button class="bloco" data-acao="csv"><span class="ico">▦</span>Exportar CSV</button>
         <button class="bloco" data-acao="tabela"><span class="ico">☰</span>Tabela de dados</button>
@@ -616,6 +953,9 @@
     $('#cfgAcordar').addEventListener('change', (e) => salvarCfg('acordar', e.target.value, 'Horário de acordar salvo'));
     $('#cfgTema').value = estado.cfg.tema || 'holo';
     $('#cfgTema').addEventListener('change', (e) => { estado.cfg.tema = e.target.value; salvar(); aplicarTema(); aviso('Tema alterado'); });
+    $('#cfgPassos').addEventListener('change', (e) => salvarCfg('metaPassos', Number(e.target.value) || '', 'Meta de passos salva'));
+    $('#cfgEx').addEventListener('change', (e) => salvarCfg('metaExercicio', Number(e.target.value) || '', 'Meta de exercício salva'));
+    $('#cfgDeitar').addEventListener('change', (e) => salvarCfg('metaDeitar', e.target.value, 'Horário de deitar salvo'));
     $('#cfgFcMax').addEventListener('change', (e) => salvarCfg('fcMax', e.target.value ? Number(e.target.value) : '', 'FC máxima salva'));
   }
   function tabelaDados() {
@@ -635,6 +975,10 @@
     const acao = a.dataset.acao;
     const semDados = () => { if (!estado.amostras.length) { aviso('Sem dados ainda'); return true; } return false; };
     if (acao === 'guia') abrirDetalhe('guia');
+    else if (acao === 'relatorio') { if (!semDados()) abrirDetalhe('relatorio'); }
+    else if (acao === 'tendencias') { if (!semDados()) abrirDetalhe('tendencias'); }
+    else if (acao === 'imprimir') window.print();
+    else if (acao === 'importarHelyx') $('#arquivo').click();
     else if (acao === 'importar') abrirImportar();
     else if (acao === 'respirar') abrirRespirar();
     else if (acao === 'exemplo') carregarExemplo();
@@ -706,6 +1050,7 @@
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     if (/\.(zip|xml)$/i.test(f.name)) return importarSaude(f);
+    if (/\.helyx$/i.test(f.name)) return importarHelyx(await f.text());
     const r = importarTexto(await f.text());
     aviso(r.erro || 'Importado: ' + r.ok);
   });
@@ -791,6 +1136,24 @@
           <tr><td>Energia Ativa — <i>Agrupar por</i> = <b>Dia</b></td><td><code>ENERGIA|</code></td></tr>
           <tr><td>Minutos de Exercício — <i>Agrupar por</i> = <b>Dia</b></td><td><code>EXERCICIO|</code></td></tr>
           <tr><td>Frequência Cardíaca — só <b>nos últimos 2 dias</b></td><td><code>FC|</code></td></tr>
+          <tr><td colspan="2" class="sub" style="padding-top:10px"><b>Opcionais (mais dados):</b></td></tr>
+          <tr><td>FC Média ao Caminhar</td><td><code>FCCAM|</code></td></tr>
+          <tr><td>Recuperação Cardíaca</td><td><code>FCREC|</code></td></tr>
+          <tr><td>Estabilidade ao Caminhar</td><td><code>ESTAB|</code></td></tr>
+          <tr><td>Velocidade ao Caminhar</td><td><code>VELCAM|</code></td></tr>
+          <tr><td>Comprimento do Passo</td><td><code>PASSO|</code></td></tr>
+          <tr><td>Assimetria ao Caminhar</td><td><code>ASSIM|</code></td></tr>
+          <tr><td>Apoio Duplo</td><td><code>APOIO|</code></td></tr>
+          <tr><td>Tempo à Luz do Dia — <i>Agrupar por</i> Dia</td><td><code>LUZ|</code></td></tr>
+          <tr><td>Tempo em Pé — <i>Agrupar por</i> Dia</td><td><code>EMPE|</code></td></tr>
+          <tr><td>Nível de Ruído Ambiente</td><td><code>RUIDO|</code></td></tr>
+          <tr><td>Distúrbios Respiratórios</td><td><code>DISTURB|</code></td></tr>
+          <tr><td>Peso / IMC / Gordura Corporal</td><td><code>PESO|</code> <code>IMC|</code> <code>GORDURA|</code></td></tr>
+          <tr><td>Pressão Sistólica / Diastólica</td><td><code>PAS|</code> <code>PAD|</code></td></tr>
+          <tr><td>Glicose no Sangue</td><td><code>GLICOSE|</code></td></tr>
+          <tr><td>Água / Cafeína — <i>Agrupar por</i> Dia</td><td><code>AGUA|</code> <code>CAFEINA|</code></td></tr>
+          <tr><td>Minutos de Atenção Plena</td><td><code>MENTE|</code></td></tr>
+          <tr><td colspan="2" class="sub">Treinos, anéis de atividade, alertas do coração e ECG vêm pela exportação completa do app Saúde (Mais → Importar arquivo).</td></tr>
         </table>
         <p class="sub" style="margin-top:6px">A FC traz muitos registros; por isso só 2 dias. Ela deixa o Esforço mais preciso e mostra as zonas. Nos dias sem FC, o Esforço usa as calorias ativas. Temperatura e oxigênio dependem do modelo do relógio; se não tiver, pule.</p></li>
       <li>No final: <span class="acao">Combinar Texto</span> da variável <b>Dados</b> com <b>Nova Linha</b> → <span class="acao">Copiar para Área de Transferência</span> → <span class="acao">Abrir URLs</span> com o endereço do Fluydra seguido de <code>#importar</code>.</li>
