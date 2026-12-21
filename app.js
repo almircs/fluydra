@@ -85,7 +85,11 @@
     if (k > hoje()) k = hoje();
     diaAtual = k; desenhar();
   }
-  function abrirCalendario() { calMes = diaAtual.slice(0, 7); desenharCalendario(); $('#calData').value = diaAtual; $('#calData').max = hoje(); $('#dlgCalendario').showModal(); }
+  function abrirCalendario() {
+    calMes = diaAtual.slice(0, 7); desenharCalendario(); $('#calData').value = diaAtual; $('#calData').max = hoje();
+    const d = $('#dlgCalendario');
+    if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+  }
   function desenharCalendario() {
     const [a, m] = calMes.split('-').map(Number);
     $('#calMes').textContent = `${MESES[m - 1]} ${a}`;
@@ -117,7 +121,7 @@
   $('#diaTitulo').addEventListener('click', abrirCalendario);
   $('#calAnt').addEventListener('click', () => mudarMes(-1));
   $('#calProx').addEventListener('click', () => mudarMes(1));
-  $('#calFechar').addEventListener('click', () => $('#dlgCalendario').close());
+  $('#calFechar').addEventListener('click', () => { const d = $('#dlgCalendario'); d.close ? d.close() : d.removeAttribute('open'); });
   $('#calGrade').addEventListener('click', (e) => { const b = e.target.closest('.cal-dia'); if (!b || b.disabled) return; irParaDia(b.dataset.k); $('#dlgCalendario').close(); });
   $$('[data-cal]').forEach((b) => b.addEventListener('click', () => {
     const ks = Object.keys(dias).sort();
@@ -820,5 +824,18 @@ ENERGIA|2026-12-19T00:00:00-03:00|2026-12-19T23:59:59-03:00|612 kcal</pre>
   const verHash = () => { if (location.hash === '#importar') { history.replaceState(null, '', location.pathname); irPara('inicio'); abrirImportar(); } };
   verHash();
   addEventListener('hashchange', verHash);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const tinhaControle = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then((reg) => reg.update()).catch(() => {});
+    // quando uma versão nova assume, recarrega uma vez para não misturar arquivos antigos e novos
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinhaControle && !recarregou) { recarregou = true; location.reload(); } });
+  }
+  // teclado (PC): ← → trocam o dia, C abre o calendário
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea, select') || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowLeft' && !$('#diaAnterior').disabled) { e.preventDefault(); $('#diaAnterior').click(); }
+    else if (e.key === 'ArrowRight' && !$('#diaSeguinte').disabled) { e.preventDefault(); $('#diaSeguinte').click(); }
+    else if (e.key.toLowerCase() === 'c') abrirCalendario();
+  });
 })();
