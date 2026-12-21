@@ -986,7 +986,8 @@
         <button class="bloco perigo" data-acao="apagar"><span class="ico">✕</span>Apagar tudo</button>
       </div>
       <div class="cartao sub">${estado.amostras.length ? `${estado.amostras.length.toLocaleString('pt-BR')} registros · ${ks.length} dias (${fmtData(ks[0], { day: '2-digit', month: '2-digit', year: 'numeric' })} a ${fmtData(ks[ks.length - 1], { day: '2-digit', month: '2-digit', year: 'numeric' })})${estado.ultimaImportacao ? `<br>Última importação: ${new Date(estado.ultimaImportacao).toLocaleString('pt-BR')}` : ''}` : 'Nenhum dado ainda.'}<br>Os dados ficam só neste aparelho, neste navegador. Faça backup de vez em quando.</div>
-      <div id="tabelaDados"></div>`;
+      <div id="tabelaDados"></div>
+      <p class="rodape-nota">Fluydra · versão <b id="versaoApp">${esc(document.querySelector('meta[name=fluydra-versao]')?.content || 'dev')}</b> · ${estado.amostras.length.toLocaleString('pt-BR')} registros</p>`;
     const salvarCfg = (k, v, msg) => { if (v === '' || v === null) delete estado.cfg[k]; else estado.cfg[k] = v; salvar(); aviso(msg); };
     $('#cfgMeta').addEventListener('change', (e) => { const v = Number(e.target.value); if (v >= 5 && v <= 11) salvarCfg('metaSono', v, 'Meta de sono atualizada'); });
     $('#cfgNasc').addEventListener('change', (e) => salvarCfg('nascimento', e.target.value, 'Data de nascimento salva'));
