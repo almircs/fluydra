@@ -76,6 +76,54 @@
   $('#diaAnterior').addEventListener('click', () => { const ant = Object.keys(dias).sort().filter((k) => k < diaAtual).pop(); diaAtual = ant || C.somaDias(diaAtual, -1); desenhar(); });
   $('#diaSeguinte').addEventListener('click', () => { diaAtual = C.somaDias(diaAtual, 1); desenhar(); });
 
+  // ---------- painel holográfico (tema Holo) ----------
+  const CORPO = 'M92,70 L72,77 Q60,81 57,95 L49,150 L41,204 Q39,214 45,216 L51,214 L59,160 L67,119 L70,152 L68,206 L72,262 L74,330 L72,371 Q71,381 80,381 L90,381 L93,372 L95,300 L98,240 L100,233 L102,240 L105,300 L107,372 L110,381 L120,381 Q129,381 128,371 L126,330 L128,262 L132,206 L130,152 L133,119 L141,160 L149,214 L155,216 Q161,214 159,204 L151,150 L143,95 Q140,81 128,77 L108,70 L108,60 L92,60 Z';
+  function painelHolo(r) {
+    const d = r.dia, mon = C.monitorSaude(dias, diaAtual);
+    const cor = r.recuperacao ? COR_REC[r.recuperacao.nivel] : 'var(--holo)';
+    const v = (k) => mon.find((m) => m.k === k);
+    const chip = (m, pos) => {
+      if (!m) return '';
+      const ok = Number.isFinite(m.valor);
+      const val = ok ? (m.casas ? m.valor.toFixed(m.casas).replace('.', ',') : Math.round(m.valor)) : '--';
+      const st = m.status === 'fora' ? 'fora' : m.status === 'normal' ? 'ok' : '';
+      return `<div class="holo-chip ${pos} ${st}"><span>${m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'SpO₂').replace('Temperatura do pulso', 'Temp. pulso')}</span><b>${val}<small>${ok ? m.un : ''}</small></b></div>`;
+    };
+    const naFaixa = mon.filter((m) => m.status === 'normal').length, medidos = mon.filter((m) => m.status === 'normal' || m.status === 'fora').length;
+    return `<div class="holo-painel" style="--corpo:${cor}">
+      <div class="holo-cab"><span>SCAN // ${fmtData(diaAtual, { day: '2-digit', month: '2-digit' })}</span><span>${medidos ? `${naFaixa}/${medidos} NA FAIXA` : 'CALIBRANDO'}</span></div>
+      <div class="holo-palco">
+        <svg class="holo-svg" viewBox="0 0 200 420" aria-hidden="true">
+          <defs>
+            <pattern id="gradeCorpo" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M6 0H0V6" fill="none" stroke="var(--corpo)" stroke-width=".55" opacity=".75"/></pattern>
+            <clipPath id="clipCorpo"><ellipse cx="100" cy="36" rx="19" ry="23"/><path d="${CORPO}"/></clipPath>
+            <linearGradient id="varredura" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--corpo)" stop-opacity="0"/><stop offset=".5" stop-color="var(--corpo)" stop-opacity=".9"/><stop offset="1" stop-color="var(--corpo)" stop-opacity="0"/></linearGradient>
+            <filter id="brilho" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <g class="holo-aneis">
+            <circle cx="100" cy="210" r="96" fill="none" stroke="var(--holo)" stroke-width=".6" stroke-dasharray="2 5" opacity=".55"/>
+            <g class="gira"><circle cx="100" cy="210" r="86" fill="none" stroke="var(--holo)" stroke-width="1.4" stroke-dasharray="40 14 6 14" opacity=".55"/></g>
+            <g class="gira-inv"><circle cx="100" cy="210" r="76" fill="none" stroke="var(--holo)" stroke-width=".7" stroke-dasharray="1 3" opacity=".7"/></g>
+          </g>
+          <g class="holo-base">
+            <ellipse cx="100" cy="392" rx="70" ry="13" fill="none" stroke="var(--holo)" stroke-width="1.2" opacity=".8"/>
+            <ellipse cx="100" cy="392" rx="52" ry="9" fill="none" stroke="var(--holo)" stroke-width=".7" stroke-dasharray="3 3" opacity=".8"/>
+            <ellipse cx="100" cy="392" rx="30" ry="5" fill="var(--holo)" opacity=".35" filter="url(#brilho)"/>
+          </g>
+          <g filter="url(#brilho)">
+            <g clip-path="url(#clipCorpo)"><rect width="200" height="420" fill="url(#gradeCorpo)"/><rect width="200" height="420" fill="var(--corpo)" opacity=".12"/>
+              <rect class="varre" x="0" y="0" width="200" height="40" fill="url(#varredura)" opacity=".55"/></g>
+            <ellipse cx="100" cy="36" rx="19" ry="23" fill="none" stroke="var(--corpo)" stroke-width="1.2"/>
+            <path d="${CORPO}" fill="none" stroke="var(--corpo)" stroke-width="1.2" stroke-linejoin="round"/>
+          </g>
+        </svg>
+        ${chip(v('hrv'), 'p1')}${chip(v('fcRepouso'), 'p2')}${chip(v('respiracao'), 'p3')}${chip(v('oxigenio'), 'p4')}${chip(v('temperatura'), 'p5')}
+        <div class="holo-chip p6"><span>Passos</span><b>${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</b></div>
+      </div>
+      <div class="holo-onda" aria-hidden="true">${Array.from({ length: 48 }, (_, i) => `<i style="height:${(18 + 70 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.21))).toFixed(0)}%;animation-delay:${(i * 0.04).toFixed(2)}s"></i>`).join('')}</div>
+    </div>`;
+  }
+
   // ---------- INÍCIO ----------
   function desenharInicio() {
     const el = $('#tela-inicio');
@@ -87,7 +135,8 @@
     }
     const r = avaliar(diaAtual), d = r.dia;
     const e = r.esforco;
-    let h = `<div class="mostradores">
+    let h = (estado.cfg.tema || 'holo') === 'holo' ? painelHolo(r) : '';
+    h += `<div class="mostradores">
       <button class="mostrador" data-det="sono">${anel(r.sono ? r.sono.desempenho / 100 : NaN, 'var(--sono)', r.sono ? r.sono.desempenho + '%' : '–')}<div class="nome">SONO</div><div class="estado">${d.sono ? C.hm(d.sono.minutos) : 'sem dados'}</div></button>
       <button class="mostrador" data-det="recuperacao">${anel(r.recuperacao ? r.recuperacao.nota / 100 : NaN, r.recuperacao ? COR_REC[r.recuperacao.nivel] : '', r.recuperacao ? r.recuperacao.nota + '%' : '–')}<div class="nome">RECUPERAÇÃO</div><div class="estado">${r.recuperacao ? TXT_REC[r.recuperacao.nivel] : r.calibrando ? 'calibrando' : 'sem dados'}</div></button>
       <button class="mostrador" data-det="esforco">${anel(e ? e.valor / 21 : NaN, 'var(--esforco)', e ? n1(e.valor) : '–')}<div class="nome">ESFORÇO</div><div class="estado">${e ? (e.valor >= 18 ? 'Máximo' : e.valor >= 14 ? 'Alto' : e.valor >= 10 ? 'Moderado' : 'Leve') : 'sem dados'}</div></button>
@@ -445,6 +494,7 @@
         <label class="campo">Meta de sono (horas)<input type="number" id="cfgMeta" min="5" max="11" step="0.25" value="${c.metaSono}"></label>
         <label class="campo">Data de nascimento<input type="date" id="cfgNasc" value="${c.nascimento || ''}"></label>
         <label class="campo">Horário de acordar<input type="time" id="cfgAcordar" value="${c.acordar || ''}" placeholder="automático"></label>
+        <label class="campo">Tema<select id="cfgTema"><option value="holo">Holográfico</option><option value="classico">Clássico</option></select></label>
         <label class="campo">FC máxima (opcional)<input type="number" id="cfgFcMax" min="120" max="220" value="${c.fcMax || ''}" placeholder="${C.idadeDe(c, hoje()) ? Math.round(208 - 0.7 * C.idadeDe(c, hoje())) : 'automática'}"></label>
         <p class="sub" style="margin:4px 0 0">Sem horário de acordar, o Fluydra usa a média das suas últimas noites. A FC máxima padrão é estimada pela idade (208 − 0,7 × idade).</p>
       </div>
@@ -467,6 +517,8 @@
     $('#cfgMeta').addEventListener('change', (e) => { const v = Number(e.target.value); if (v >= 5 && v <= 11) salvarCfg('metaSono', v, 'Meta de sono atualizada'); });
     $('#cfgNasc').addEventListener('change', (e) => salvarCfg('nascimento', e.target.value, 'Data de nascimento salva'));
     $('#cfgAcordar').addEventListener('change', (e) => salvarCfg('acordar', e.target.value, 'Horário de acordar salvo'));
+    $('#cfgTema').value = estado.cfg.tema || 'holo';
+    $('#cfgTema').addEventListener('change', (e) => { estado.cfg.tema = e.target.value; salvar(); aplicarTema(); aviso('Tema alterado'); });
     $('#cfgFcMax').addEventListener('change', (e) => salvarCfg('fcMax', e.target.value ? Number(e.target.value) : '', 'FC máxima salva'));
   }
   function tabelaDados() {
@@ -638,7 +690,15 @@ ENERGIA|2026-12-19T00:00:00-03:00|2026-12-19T23:59:59-03:00|612 kcal</pre>
     <p class="sub">No Safari, abra o Fluydra → <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>.</p></div>`;
   }
 
+  function aplicarTema() {
+    const t = estado.cfg.tema || 'holo';
+    document.documentElement.dataset.tema = t;
+    try { localStorage.setItem('fluydra.tema', t); } catch (_) {}
+    document.querySelector('meta[name=theme-color]').content = t === 'holo' ? '#020b1f' : '#101518';
+  }
+
   // ---------- início ----------
+  aplicarTema();
   let tRes;
   addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(() => { if (sobAtual && sobAtual !== 'guia') desenharGraficosDetalhe(sobAtual); }, 200); });
   recalcular();

@@ -38,7 +38,7 @@ jobs:
           mkdir _site
           cp -r index.html styles.css core.js app.js sw.js manifest.webmanifest icons _site/
           # nova versão do cache a cada publicação, para o iPhone pegar a atualização
-          sed -i "s/fluydra-2.0.0/fluydra-${GITHUB_SHA::7}/" _site/sw.js
+          sed -i "s/fluydra-2.1.0/fluydra-${GITHUB_SHA::7}/" _site/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
