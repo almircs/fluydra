@@ -410,3 +410,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
   html, body, [data-tema] body, [data-tema="holo"] body { background: #fff !important; }
   .sobreposta, [data-tema="holo"] .sobreposta { background: #fff !important; }
 }
+
+.aviso-sono { border-color: rgba(255, 216, 77, .45) !important; }
+.aviso-sono li { margin-bottom: 4px; }

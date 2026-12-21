@@ -77,7 +77,7 @@
   /** Cria um leitor que recebe o XML em pedaços. */
   function criarLeitor(opcoes = {}) {
     const agora = Date.now();
-    const limite = agora - (opcoes.dias || 400) * DIA;
+    const limite = agora - (opcoes.dias || 800) * DIA;
     const limiteFc = agora - (opcoes.diasFc || 14) * DIA;
     const amostras = [];
     const somas = {}; // tipo|dia|fonte -> soma

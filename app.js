@@ -548,6 +548,15 @@
         <table><thead><tr><th>Medida</th><th>Hoje</th><th>Ref.<br>geral</th><th>Sua<br>faixa</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
         <p class="sub" style="margin:8px 0 0">Ref. geral: adultos em repouso. Sua faixa: seus últimos 30 dias. HRV e temperatura do pulso não têm uma faixa geral útil, por isso vale a sua. FC de repouso abaixo de 60 é comum em pessoas muito ativas.</p></div>`;
     }
+    {
+      let noites = 0, comDados = 0;
+      for (let i = 0; i < 14; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x) { comDados++; if (x.sono) noites++; } }
+      if (comDados >= 7 && noites <= 2) h += `<div class="cartao aviso-sono"><div class="rot-maiusc">O sono não está chegando</div>
+        <p style="margin:6px 0 4px">Nas últimas 2 semanas, chegaram dados do relógio, mas ${noites ? 'quase nenhuma noite de sono' : 'nenhuma noite de sono'}. Sem o sono, ficam de fora o Plano de sono, a nota de Sono e parte da Recuperação.</p>
+        <ol class="sub" style="margin:4px 0 0;padding-left:18px"><li>No iPhone: app <b>Saúde → Sono → Configurar</b> (ou "Horário de Sono") e ligue <b>Rastrear o Sono com o Apple Watch</b>.</li>
+        <li>Durma com o relógio, com pelo menos 30% de bateria (carregue antes de deitar, por exemplo no banho).</li>
+        <li>O Watch precisa estar no <b>Foco Sono</b> (liga sozinho no horário configurado).</li></ol></div>`;
+    }
     if (r.calibrando) h += `<div class="cartao"><b>Aprendendo o seu normal</b><p class="sub" style="margin:4px 0 0">A recuperação compara HRV e FC de repouso com a sua média. ${r.calibrando.faltam ? `Faltam ${r.calibrando.faltam} dia(s) de dados.` : ''} Importe 30 dias no Atalho para começar já calibrado.</p></div>`;
 
     // Esforço sugerido
@@ -1164,7 +1173,7 @@
 SONO|2026-12-19T23:10:00-03:00|2026-12-20T00:05:00-03:00|Essencial
 ENERGIA|2026-12-19T00:00:00-03:00|2026-12-19T23:59:59-03:00|612 kcal</pre>
     <h3>Histórico completo de uma vez</h3>
-    <p class="sub">No iPhone: app <b>Saúde</b> → sua foto (canto superior direito) → <b>Exportar Todos os Dados de Saúde</b> → salve o .zip no Arquivos (ou mande para o computador). No Fluydra: <b>Mais → Importar arquivo</b> e escolha o .zip, sem descompactar. Pode levar alguns minutos se o arquivo for grande. São lidos até 400 dias; frequência cardíaca, só os últimos 14 dias.</p>
+    <p class="sub">No iPhone: app <b>Saúde</b> → sua foto (canto superior direito) → <b>Exportar Todos os Dados de Saúde</b> → salve o .zip no Arquivos (ou mande para o computador). No Fluydra: <b>Mais → Importar arquivo</b> e escolha o .zip, sem descompactar. Pode levar alguns minutos se o arquivo for grande. São lidos até 800 dias (cerca de 2 anos e 2 meses); frequência cardíaca, só os últimos 14 dias.</p>
     <h3>Automático todo dia</h3>
     <p class="sub">Atalhos → aba <b>Automação</b> → <b>+</b> → <b>Horário do Dia</b> (uns 30 min depois de acordar) → <b>Executar Imediatamente</b> → atalho Fluydra. Depois da primeira importação, troque “nos últimos 30 dias” por “nos últimos 3 dias” para ficar mais rápido; o Fluydra ignora registros repetidos.</p>
     <h3>Instalar como app</h3>

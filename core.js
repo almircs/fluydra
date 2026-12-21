@@ -135,7 +135,7 @@
   }
 
   /** Junta amostras novas às antigas, sem duplicar. */
-  function mesclar(antigas, novas, diasGuardar = 400) {
+  function mesclar(antigas, novas, diasGuardar = 800) {
     const mapa = new Map();
     const limite = Date.now() - diasGuardar * DIA, limiteFc = Date.now() - 30 * DIA;
     for (const a of antigas.concat(novas)) {
@@ -595,7 +595,8 @@
   ];
   function monitorSaude(dias, k) {
     const d = dias[k] || {};
-    return VITAIS.map((v) => {
+    const existe = (v) => { for (let i = 0; i < 120; i++) { const x = dias[somaDias(k, -i)]; if (x && Number.isFinite(x[v.k])) return true; } return false; };
+    return VITAIS.filter(existe).map((v) => {
       const hist = [];
       for (let i = 1; i <= 30; i++) { const x = dias[somaDias(k, -i)]; if (x && Number.isFinite(x[v.k]) && x[v.k] > 0) hist.push(v.log ? Math.log(x[v.k]) : x[v.k]); }
       const valor = d[v.k];
