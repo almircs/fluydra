@@ -103,4 +103,23 @@ t('diário mostra efeito do hábito', () => {
   assert.ok(Number.isFinite(ef.dif));
 });
 
+t('lê a exportação do app Saúde (XML) sem contar passos em dobro', () => {
+  globalThis.FluydraCore = C;
+  const S = require('../saude-export.js');
+  const ontem = new Date(Date.now() - 86400000);
+  const p = (n) => String(n).padStart(2, '0');
+  const d = (h, m = 0) => `${ontem.getFullYear()}-${p(ontem.getMonth() + 1)}-${p(ontem.getDate())} ${p(h)}:${p(m)}:00 -0300`;
+  const L = S.criarLeitor();
+  const rec = (t, a, b, v, src = 'Watch') => `<Record type="${t}" sourceName="${src}" unit="x" startDate="${a}" endDate="${b}" value="${v}">\n</Record>\n`;
+  const xml = rec('HKQuantityTypeIdentifierStepCount', d(10), d(11), 500, 'Watch') + rec('HKQuantityTypeIdentifierStepCount', d(10), d(11), 480, 'iPhone') +
+    rec('HKQuantityTypeIdentifierHeartRateVariabilitySDNN', d(3), d(3), 41.5) + rec('HKCategoryTypeIdentifierSleepAnalysis', d(1), d(5), 'HKCategoryValueSleepAnalysisAsleepDeep') +
+    rec('HKQuantityTypeIdentifierBodyMass', d(8), d(8), 80);
+  L.pedaco(xml.slice(0, 137)); L.pedaco(xml.slice(137)); // chega em pedaços
+  const r = L.fim();
+  const tipos = r.amostras.map((a) => a[0]).sort();
+  assert.deepStrictEqual(tipos, ['hrv', 'passos', 'sono']);
+  assert.strictEqual(r.amostras.find((a) => a[0] === 'passos')[3], 500);
+  assert.strictEqual(r.amostras.find((a) => a[0] === 'sono')[3], 'profundo');
+});
+
 console.log(`\n${ok} testes passaram`);

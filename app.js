@@ -507,7 +507,7 @@
         <button class="bloco" data-acao="tabela"><span class="ico">☰</span>Tabela de dados</button>
         <button class="bloco" data-acao="backup"><span class="ico">⤓</span>Fazer backup</button>
         <button class="bloco" data-acao="restaurar"><span class="ico">⤒</span>Restaurar backup</button>
-        <button class="bloco" data-acao="arquivo"><span class="ico">📄</span>Importar arquivo</button>
+        <button class="bloco" data-acao="arquivo"><span class="ico">📄</span>Importar arquivo (.zip do Saúde)</button>
         <button class="bloco" data-acao="exemplo"><span class="ico">✦</span>Dados de exemplo</button>
         <button class="bloco perigo" data-acao="apagar"><span class="ico">✕</span>Apagar tudo</button>
       </div>
@@ -608,9 +608,28 @@
   $('#arquivo').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
+    if (/\.(zip|xml)$/i.test(f.name)) return importarSaude(f);
     const r = importarTexto(await f.text());
     aviso(r.erro || 'Importado: ' + r.ok);
   });
+  async function importarSaude(arquivo) {
+    const el = $('#toast');
+    const mostrar = (t) => { el.textContent = t; el.hidden = false; clearTimeout(aviso.t); };
+    mostrar(`Lendo exportação do Saúde (${(arquivo.size / 1048576).toFixed(0)} MB)…`);
+    try {
+      const r = await window.FluydraSaude.importarArquivo(arquivo, (p) => mostrar(`Lendo exportação do Saúde… ${Math.round(p * 100)}%`));
+      if (!r.amostras.length) { aviso('Nenhum dado de sono, HRV ou frequência cardíaca encontrado nesse arquivo.'); return; }
+      const antes = estado.amostras.length;
+      estado.amostras = C.mesclar(estado.amostras, r.amostras);
+      estado.ultimaImportacao = new Date().toISOString();
+      salvar(); diaAtual = null; recalcular(); desenhar();
+      const ks = Object.keys(dias).sort();
+      aviso(`✓ ${(estado.amostras.length - antes).toLocaleString('pt-BR')} registros importados · ${ks.length} dias de histórico`);
+    } catch (e) {
+      aviso('Não consegui ler o arquivo: ' + e.message);
+    }
+  }
+
   function carregarExemplo() {
     if (estado.amostras.length && !confirm('Isso mistura dados de exemplo com os seus. Continuar?')) return;
     importarTexto(C.exemplo(45));
@@ -684,6 +703,8 @@
     <pre>HRV|2026-12-20T03:12:00-03:00|2026-12-20T03:12:00-03:00|42 ms
 SONO|2026-12-19T23:10:00-03:00|2026-12-20T00:05:00-03:00|Essencial
 ENERGIA|2026-12-19T00:00:00-03:00|2026-12-19T23:59:59-03:00|612 kcal</pre>
+    <h3>Histórico completo de uma vez</h3>
+    <p class="sub">No iPhone: app <b>Saúde</b> → sua foto (canto superior direito) → <b>Exportar Todos os Dados de Saúde</b> → salve o .zip no Arquivos (ou mande para o computador). No Fluydra: <b>Mais → Importar arquivo</b> e escolha o .zip, sem descompactar. Pode levar alguns minutos se o arquivo for grande. São lidos até 400 dias; frequência cardíaca, só os últimos 14 dias.</p>
     <h3>Automático todo dia</h3>
     <p class="sub">Atalhos → aba <b>Automação</b> → <b>+</b> → <b>Horário do Dia</b> (uns 30 min depois de acordar) → <b>Executar Imediatamente</b> → atalho Fluydra. Depois da primeira importação, troque “nos últimos 30 dias” por “nos últimos 3 dias” para ficar mais rápido; o Fluydra ignora registros repetidos.</p>
     <h3>Instalar como app</h3>

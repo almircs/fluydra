@@ -107,9 +107,13 @@
   /** Junta amostras novas às antigas, sem duplicar. */
   function mesclar(antigas, novas, diasGuardar = 400) {
     const mapa = new Map();
-    for (const a of antigas.concat(novas)) mapa.set(a.join('|'), a);
-    const limite = Date.now() - diasGuardar * DIA;
-    return [...mapa.values()].filter((a) => a[2] >= limite).sort((a, b) => a[1] - b[1]);
+    const limite = Date.now() - diasGuardar * DIA, limiteFc = Date.now() - 30 * DIA;
+    for (const a of antigas.concat(novas)) {
+      if (a[2] < limite) continue;
+      if (a[0] === 'fc') { if (a[1] < limiteFc) continue; mapa.set('fc|' + Math.floor(a[1] / 60000), a); } // FC: 1 por minuto, 30 dias
+      else mapa.set(a.join('|'), a);
+    }
+    return [...mapa.values()].sort((a, b) => a[1] - b[1]);
   }
 
   // ---------- utilidades de data e estatística ----------
@@ -151,7 +155,9 @@
   /** Agrupa amostras por dia (o sono conta no dia em que você acorda). */
   function resumirDias(amostras) {
     const dias = {};
-    const dia = (k) => (dias[k] = dias[k] || { data: k, hrvAmostras: [], fcr: [], fc: [], fcAmostras: [], passos: 0, energia: 0, exercicio: 0, resp: [], spo2: [], temp: [], vo2: [], sonoIv: {} });
+    const dia = (k) => (dias[k] = dias[k] || { data: k, hrvAmostras: [], fcr: [], fc: [], fcAmostras: [], passos: 0, energia: 0, exercicio: 0, cum: { passos: {}, energia: {}, exercicio: {} }, resp: [], spo2: [], temp: [], vo2: [], sonoIv: {} });
+    // passos/calorias/exercício: o mesmo período importado de novo (ex.: hoje de manhã e à noite) fica só com o maior valor
+    const somar = (tipo, ini, valor) => { const c = dia(chaveDia(ini)).cum[tipo], m = Math.floor(ini / 60000); c[m] = Math.max(c[m] || 0, valor); };
 
     for (const [tipo, ini, fim, valor] of amostras) {
       if (tipo === 'sono') {
@@ -162,16 +168,18 @@
       } else if (tipo === 'hrv') dia(chaveDia(ini)).hrvAmostras.push([ini, valor]);
       else if (tipo === 'fcr') dia(chaveDia(ini)).fcr.push(valor);
       else if (tipo === 'fc') { const d = dia(chaveDia(ini)); d.fc.push(valor); d.fcAmostras.push([ini, valor]); }
-      else if (tipo === 'energia') dia(chaveDia(ini)).energia += valor;
-      else if (tipo === 'exercicio') dia(chaveDia(ini)).exercicio += valor;
+      else if (tipo === 'energia') somar('energia', ini, valor);
+      else if (tipo === 'exercicio') somar('exercicio', ini, valor);
       else if (tipo === 'spo2') dia(chaveDia(ini + 6 * 3600000)).spo2.push(valor);
       else if (tipo === 'temp') dia(chaveDia(ini + 6 * 3600000)).temp.push(valor);
       else if (tipo === 'vo2') dia(chaveDia(ini)).vo2.push(valor);
-      else if (tipo === 'passos') dia(chaveDia(ini)).passos += valor;
+      else if (tipo === 'passos') somar('passos', ini, valor);
       else if (tipo === 'resp') dia(chaveDia(ini + 6 * 3600000)).resp.push(valor);
     }
 
     for (const d of Object.values(dias)) {
+      for (const t of ['passos', 'energia', 'exercicio']) d[t] = Object.values(d.cum[t]).reduce((a, b) => a + b, 0);
+      delete d.cum;
       const iv = {};
       for (const k of Object.keys(d.sonoIv)) iv[k] = unir(d.sonoIv[k]);
       const temEstagios = ['essencial', 'profundo', 'rem'].some((k) => iv[k] && iv[k].length);
