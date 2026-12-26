@@ -608,6 +608,24 @@
     }
     if (r.calibrando) h += `<div class="cartao"><b>Aprendendo o seu normal</b><p class="sub" style="margin:4px 0 0">A recuperação compara HRV e FC de repouso com a sua média. ${r.calibrando.faltam ? `Faltam ${r.calibrando.faltam} dia(s) de dados.` : ''} Importe 30 dias no Atalho para começar já calibrado.</p></div>`;
 
+    // Resumo da semana (7 dias × 7 dias anteriores, com minigráfico de 14 dias)
+    h += resumoSemana();
+
+    // Última noite
+    if (d.sono) {
+      const s2 = d.sono, est = s2.estagios;
+      const partes = est ? [['profundo', est.profundo], ['essencial', est.essencial], ['rem', est.rem], ['acordado', s2.acordado]].filter((p) => p[1] > 0) : [];
+      const tot = partes.reduce((a, p) => a + p[1], 0) || 1;
+      h += `<div class="cartao toque" data-det="sono"><div class="cartao-topo"><span class="rot-maiusc">Última noite</span><span class="seta">›</span></div>
+        <div class="grade2">
+          <div class="mini"><div class="rot">Dormiu</div><div class="v">${C.hm(s2.minutos)}</div></div>
+          <div class="mini"><div class="rot">Deitou · acordou</div><div class="v" style="font-size:15px">${fmtHora(s2.deitar)} · ${fmtHora(s2.levantar)}</div></div>
+          <div class="mini"><div class="rot">Eficiência</div><div class="v">${Math.round(s2.eficiencia * 100)}<small>%</small></div></div>
+        </div>
+        ${partes.length ? `<div class="estagios">${partes.map(([k2, v]) => `<span style="flex:${v / tot};background:${COR[k2]}"></span>`).join('')}</div>
+        <div class="legenda">${partes.map(([k2, v]) => `<span><i style="background:${COR[k2]}"></i>${NOME_EST[k2]} ${C.hm(v)}</span>`).join('')}</div>` : ''}</div>`;
+    }
+
     // Esforço sugerido
     if (r.esforcoAlvo) {
       const [a, b] = r.esforcoAlvo;
@@ -638,11 +656,52 @@
         <p class="sub" style="margin:8px 0 0;cursor:pointer" data-det="estresse">Estimado pela HRV e FC de repouso em relação ao seu normal. Ver histórico ›</p></div>`;
     }
 
-    // Atividade
-    if (d.passos || d.energia || d.exercicio) h += `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:10px">Atividade</div><div class="grade2">
-      <div class="mini"><div class="rot">Passos</div><div class="v">${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '–'}</div></div>
-      <div class="mini"><div class="rot">Calorias ativas</div><div class="v">${d.energia ? Math.round(d.energia) : '–'}<small>kcal</small></div></div>
-      <div class="mini"><div class="rot">Exercício</div><div class="v">${d.exercicio ? Math.round(d.exercicio) : '–'}<small>min</small></div></div></div></div>`;
+    // Atividade (o dia escolhido; se ainda vazio, mostra o dia anterior)
+    {
+      const ontemK = C.somaDias(diaAtual, -1), dOntem = dias[ontemK];
+      const temAtiv = (x) => x && (x.passos || x.energia || x.exercicio || x.aneis || Number.isFinite(x.x?.empe) || Number.isFinite(x.x?.luz));
+      const da = temAtiv(d) ? d : temAtiv(dOntem) ? dOntem : null;
+      if (da) {
+        const ehOntem = da !== d;
+        const it = [];
+        const mi = (rot, v, un, cor) => it.push(`<div class="mini"><div class="rot">${rot}</div><div class="v" ${cor ? `style="color:${cor}"` : ''}>${v}${un ? `<small>${un}</small>` : ''}</div></div>`);
+        if (da.passos) mi('Passos', Math.round(da.passos).toLocaleString('pt-BR'), '', da.passos >= (estado.cfg.metaPassos || 7500) ? 'var(--rec-bom)' : '');
+        if (da.energia) mi('Calorias ativas', Math.round(da.energia), 'kcal');
+        if (da.exercicio) mi('Exercício', Math.round(da.exercicio), 'min', da.exercicio >= (estado.cfg.metaExercicio || 30) ? 'var(--rec-bom)' : '');
+        if (Number.isFinite(da.x?.empe)) mi('Em pé', C.hm(da.x.empe), '');
+        if (Number.isFinite(da.x?.luz)) mi('Luz do dia', Math.round(da.x.luz), 'min', da.x.luz >= 30 ? 'var(--rec-bom)' : '');
+        const fcDia = Number.isFinite(da.fcMedia) ? `<p class="sub" style="margin:8px 0 0">Frequência cardíaca no dia: média ${n0(da.fcMedia)} · mín. ${n0(da.fcMin)} · máx. ${n0(da.fcMax)} bpm</p>` : '';
+        h += `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Atividade${ehOntem ? ' de ontem' : ''}</span><span class="seta">›</span></div>
+          ${da.aneis ? `<div class="aneis-mini">${aneisAtividade(da.aneis)}</div>` : ''}
+          <div class="grade2">${it.join('')}</div>${fcDia}</div>`;
+      }
+    }
+
+    // Último treino
+    {
+      let ult = null;
+      for (let i = 0; i < 30 && !ult; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x && x.treinos && x.treinos.length) ult = x.treinos.slice().sort((a, b) => b.ini - a.ini)[0]; }
+      if (ult) h += `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Último treino</span><span class="seta">›</span></div>
+        <div class="grande" style="font-size:22px">${esc(ult.tipo)}<small>${fmtData(C.chaveDia(ult.ini), { weekday: 'short', day: '2-digit', month: '2-digit' })} ${fmtHora(ult.ini)}</small></div>
+        <div class="treino-n" style="margin-top:6px"><span>${C.hm(ult.min || 0)}</span>${ult.kcal ? `<span>${ult.kcal} kcal</span>` : ''}${ult.dist ? `<span>${n1(ult.dist)} km</span>` : ''}${ult.fcMed ? `<span>FC média ${ult.fcMed}${ult.fcMax ? ` · máx. ${ult.fcMax}` : ''}</span>` : ''}</div></div>`;
+    }
+
+    // Coração e corpo (últimos valores)
+    {
+      const R = (f, n) => C.resumoCampo(dias, diaAtual, f, n);
+      const itens = [];
+      const add = (rot, r, casas, un, cor) => { if (r.ultimo) itens.push(`<div class="mini"><div class="rot">${rot}</div><div class="v" ${cor ? `style="color:${cor}"` : ''}>${fmtV(r.ultimo.v, casas)}<small>${un}</small></div><div class="rot" style="margin-top:2px">${r.ultimo.data === diaAtual ? 'hoje' : fmtData(r.ultimo.data, { day: '2-digit', month: '2-digit' })}</div></div>`); };
+      add('FC caminhando', R((x) => x.x.fccam), 0, 'bpm');
+      add('Recup. cardíaca', R((x) => x.x.fcrec, 60), 0, 'bpm');
+      const pas = R((x) => x.x.pas, 60), pad = R((x) => x.x.pad, 60);
+      if (pas.ultimo && pad.ultimo) { const s2 = pas.ultimo.v, d2 = pad.ultimo.v; itens.push(`<div class="mini"><div class="rot">Pressão</div><div class="v" style="color:${s2 >= 140 || d2 >= 90 ? 'var(--rec-ruim)' : s2 >= 120 || d2 >= 80 ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${Math.round(s2)}/${Math.round(d2)}</div><div class="rot" style="margin-top:2px">${fmtData(pas.ultimo.data, { day: '2-digit', month: '2-digit' })}</div></div>`); }
+      add('VO₂ máx.', R((x) => x.vo2max, 120), 1, '');
+      add('Peso', R((x) => x.x.peso, 120), 1, 'kg');
+      add('Velocidade', R((x) => x.x.velcam), 1, 'km/h');
+      add('Estabilidade', R((x) => x.x.estab), 0, '%');
+      add('Glicemia', R((x) => x.x.glicose, 60), 0, 'mg/dL');
+      if (itens.length) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Coração, corpo e mobilidade</span><span class="seta">›</span></div><div class="grade2">${itens.join('')}</div></div>`;
+    }
 
     // Metas e sequências
     const mts = C.metas(dias, diaAtual, metasCfg());
@@ -670,6 +729,47 @@
     h += `<h3 class="secao">Coach</h3><div class="dicas">${r.dicas.map((x) => `<div class="dica"><span class="ic" style="background:${x.tipo === 'alerta' ? 'var(--rec-ruim)' : x.tipo === 'aviso' ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${x.tipo === 'bom' ? '✓' : '!'}</span><div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p></div></div>`).join('')}</div>
       <p class="rodape-nota">O Fluydra não é um dispositivo médico. As notas são estimativas comparadas com o seu próprio normal.</p>`;
     el.innerHTML = h;
+  }
+
+  // ---------- resumo da semana ----------
+  function faisca(vals, cor) {
+    const v = vals.map((x) => (Number.isFinite(x) ? x : null));
+    const ok = v.filter((x) => x !== null);
+    if (ok.length < 2) return '<svg class="faisca" viewBox="0 0 84 24"></svg>';
+    const mn = Math.min(...ok), mx = Math.max(...ok), amp = mx - mn || 1;
+    let d2 = '', ab = false, ultimo = null;
+    v.forEach((x, i) => { if (x === null) { ab = false; return; } const px = (i / (v.length - 1)) * 80 + 2, py = 21 - ((x - mn) / amp) * 18; d2 += `${ab ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)} `; ab = true; ultimo = [px, py]; });
+    return `<svg class="faisca" viewBox="0 0 84 24" aria-hidden="true"><path d="${d2}" fill="none" stroke="${cor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${ultimo ? `<circle cx="${ultimo[0]}" cy="${ultimo[1]}" r="2.6" fill="${cor}"/>` : ''}</svg>`;
+  }
+  function resumoSemana() {
+    const ks14 = []; for (let i = 13; i >= 0; i--) ks14.push(C.somaDias(diaAtual, -i));
+    const av = {}; const A = (k) => (av[k] = av[k] || C.avaliarDia(dias, k, estado.cfg));
+    const linhas = [
+      ['Recuperação', (k) => A(k).recuperacao?.nota, 0, '%', false, 'var(--rec-bom)'],
+      ['Sono', (k) => (dias[k]?.sono ? dias[k].sono.minutos / 60 : NaN), 1, 'h', false, 'var(--sono)'],
+      ['HRV', (k) => dias[k]?.hrv, 0, 'ms', false, 'var(--rem)'],
+      ['FC de repouso', (k) => dias[k]?.fcRepouso, 0, 'bpm', true, 'var(--essencial)'],
+      ['Esforço', (k) => A(k).esforco?.valor, 1, '', null, 'var(--esforco)'],
+      ['Passos', (k) => (dias[k]?.passos > 0 ? dias[k].passos : NaN), 0, '', false, 'var(--esforco)'],
+      ['Exercício', (k) => (dias[k]?.exercicio > 0 ? dias[k].exercicio : NaN), 0, 'min', false, 'var(--rec-medio)'],
+    ];
+    const med = (a) => { const v = a.filter(Number.isFinite); return v.length >= 3 ? v.reduce((x, y) => x + y, 0) / v.length : NaN; };
+    const html = linhas.map(([nome, f, casas, un, menorMelhor, cor]) => {
+      const vals = ks14.map(f);
+      const atual = med(vals.slice(7)), ant = med(vals.slice(0, 7));
+      if (!Number.isFinite(atual)) return '';
+      let dif = '';
+      if (Number.isFinite(ant)) {
+        const dv = atual - ant, lim = 10 ** -casas / 2;
+        if (Math.abs(dv) < Math.max(lim, Math.abs(ant) * 0.02)) dif = '<span class="sub">estável</span>';
+        else { const bom = menorMelhor === null ? null : menorMelhor ? dv < 0 : dv > 0; dif = `<span style="color:${bom === null ? 'var(--texto2)' : bom ? 'var(--rec-bom)' : 'var(--rec-medio)'}">${dv > 0 ? '▲' : '▼'} ${nome === 'Sono' ? C.hm(Math.abs(dv) * 60) : nome === 'Passos' ? Math.round(Math.abs(dv)).toLocaleString('pt-BR') : fmtV(Math.abs(dv), casas)}</span>`; }
+      }
+      const valTxt = nome === 'Sono' ? C.hm(atual * 60) : nome === 'Passos' ? Math.round(atual).toLocaleString('pt-BR') : fmtV(atual, casas) + (un ? ` <small>${un}</small>` : '');
+      return `<div class="sem-linha"><span class="sem-nome">${nome}</span>${faisca(vals, cor)}<span class="sem-val">${valTxt}</span><span class="sem-dif">${dif}</span></div>`;
+    }).join('');
+    if (!html) return '';
+    return `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Resumo da semana</span><span class="sub">média 7 dias · vs. semana anterior</span></div>${html}
+      <p class="sub" style="margin:8px 0 0">Minigráfico: últimos 14 dias. ▲▼ verde = melhorou, amarelo = piorou.</p></div>`;
   }
 
   // ---------- DETALHES ----------
