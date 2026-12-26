@@ -38,6 +38,15 @@ A **exportação completa do app Saúde** (.zip) traz também treinos, anéis de
 2. Em **Settings → Pages → Build and deployment**, escolha **GitHub Actions**.
 3. A cada push, o workflow roda os testes e publica em `https://almircs.github.io/fluydra/`.
 
+## Programa para computador (Windows e Mac)
+
+A pasta `desktop/` tem a versão para computador (Electron), no mesmo modelo do Finora. A cada atualização do app, o workflow `.github/workflows/instaladores.yml` gera:
+
+- **Instalar-Fluydra-Windows.exe**
+- **Fluydra-Mac-chip-Apple-M1-a-M4.zip** e **Fluydra-Mac-Intel.zip**
+
+e publica na página **Releases** (`https://github.com/almircs/fluydra/releases/latest`). No computador, os dados ficam num arquivo do programa, com uma cópia automática por dia, e o relatório para o médico é salvo direto em PDF.
+
 ## Rodar localmente
 
 ```bash

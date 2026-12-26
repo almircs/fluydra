@@ -1,0 +1,48 @@
+{
+  "name": "fluydra",
+  "productName": "Fluydra",
+  "version": "3.1.0",
+  "description": "Fluydra — sono, recuperação, esforço e saúde a partir do Apple Watch.",
+  "author": "Fluydra",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "br.fluydra.app",
+    "productName": "Fluydra",
+    "artifactName": "Fluydra-${version}-${os}-${arch}.${ext}",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/fluydra.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Fluydra",
+      "uninstallDisplayName": "Fluydra",
+      "installerLanguages": ["pt_BR"],
+      "language": "1046"
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "category": "public.app-category.healthcare-fitness",
+      "icon": "build/fluydra.icns",
+      "identity": null
+    },
+    "dmg": { "title": "Fluydra" }
+  }
+}

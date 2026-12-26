@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const C = window.FluydraCore;
+  const DESKTOP = window.fluydraDesktop || null; // versão para computador (Windows/Mac)
   const CHAVE = 'fluydra.v1';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -18,10 +19,16 @@
 
   function carregar() {
     const padrao = { amostras: [], cfg: { metaSono: 8 }, diario: {}, ultimaImportacao: null };
-    try { const e = JSON.parse(localStorage.getItem(CHAVE) || localStorage.getItem('vytal.v1')); if (e && Array.isArray(e.amostras)) return Object.assign(padrao, e, { cfg: Object.assign({ metaSono: 8 }, e.cfg), diario: e.diario || {} }); } catch (_) {}
+    try {
+      const texto = (DESKTOP && DESKTOP.loadSync()) || localStorage.getItem(CHAVE) || localStorage.getItem('vytal.v1');
+      const e = JSON.parse(texto); if (e && Array.isArray(e.amostras)) return Object.assign(padrao, e, { cfg: Object.assign({ metaSono: 8 }, e.cfg), diario: e.diario || {} }); } catch (_) {}
     return padrao;
   }
-  function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) { aviso('Não foi possível salvar: ' + e.message); } }
+  function salvar() {
+    const json = JSON.stringify(estado);
+    if (DESKTOP) { if (!DESKTOP.saveSync(json)) aviso('Não foi possível salvar o arquivo de dados.'); return; }
+    try { localStorage.setItem(CHAVE, json); } catch (e) { aviso('Não foi possível salvar: ' + e.message); }
+  }
   const hoje = () => C.chaveDia(Date.now());
   function recalcular() {
     dias = C.resumirDias(estado.amostras);
@@ -37,6 +44,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function aviso(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => (el.hidden = true), 3000); }
   function baixar(nome, conteudo, tipo) {
+    if (DESKTOP) { DESKTOP.saveFile(nome, conteudo).then((r) => { if (r && r.saved) aviso('Salvo em ' + r.path); }); return; }
     const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
     const a = Object.assign(document.createElement('a'), { href: url, download: nome });
     document.body.appendChild(a); a.click(); a.remove();
@@ -106,6 +114,7 @@
 
   // ---------- forçar atualização (não apaga os dados) ----------
   async function atualizarApp() {
+    if (DESKTOP) { DESKTOP.openExternal('https://github.com/almircs/fluydra/releases/latest'); aviso('Abrindo a página com o instalador mais novo…'); return; }
     aviso('Buscando a versão mais nova…');
     try {
       if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
@@ -363,8 +372,8 @@
     const idade = C.idadeDe(estado.cfg, fim);
     const hx = estado.helyx;
     const meds = hx ? hx.medicamentos.filter((m) => m.status !== 'encerrado' && m.status !== 'suspenso') : [];
-    el.innerHTML = `<div class="nao-imprimir"><div class="segmentado" id="relPer">${[30, 90].map((n) => `<button data-n="${n}" class="${n === relDias ? 'ativo' : ''}">${n} dias</button>`).join('')}<button data-acao="imprimir">Imprimir / PDF</button></div>
-        <p class="sub" style="text-align:center;margin:-4px 0 10px">No iPhone: Imprimir → abra a prévia com dois dedos (zoom) → Compartilhar → Salvar em Arquivos. No PC: Imprimir → Salvar como PDF.</p></div>
+    el.innerHTML = `<div class="nao-imprimir"><div class="segmentado" id="relPer">${[30, 90].map((n) => `<button data-n="${n}" class="${n === relDias ? 'ativo' : ''}">${n} dias</button>`).join('')}<button data-acao="imprimir">${DESKTOP ? 'Salvar PDF' : 'Imprimir / PDF'}</button></div>
+        <p class="sub" style="text-align:center;margin:-4px 0 10px">${DESKTOP ? 'O botão salva o relatório direto em PDF.' : 'No iPhone: Imprimir → abra a prévia com dois dedos (zoom) → Compartilhar → Salvar em Arquivos. No PC: Imprimir → Salvar como PDF.'}</p></div>
       <div class="relatorio" id="relatorio">
         <h1>Relatório de saúde — Fluydra</h1>
         <p>Período: <b>${fmtData(ini, { day: '2-digit', month: '2-digit', year: 'numeric' })} a ${fmtData(fim, { day: '2-digit', month: '2-digit', year: 'numeric' })}</b> (${relDias} dias, ${lista.length} com dados)${idade ? ` · Idade: ${idade} anos` : ''} · Gerado em ${new Date().toLocaleDateString('pt-BR')}</p>
@@ -998,7 +1007,7 @@
       </div>
       <div class="cartao sub">${estado.amostras.length ? `${estado.amostras.length.toLocaleString('pt-BR')} registros · ${ks.length} dias (${fmtData(ks[0], { day: '2-digit', month: '2-digit', year: 'numeric' })} a ${fmtData(ks[ks.length - 1], { day: '2-digit', month: '2-digit', year: 'numeric' })})${estado.ultimaImportacao ? `<br>Última importação: ${new Date(estado.ultimaImportacao).toLocaleString('pt-BR')}` : ''}` : 'Nenhum dado ainda.'}<br>Os dados ficam só neste aparelho, neste navegador. Faça backup de vez em quando.</div>
       <div id="tabelaDados"></div>
-      <p class="rodape-nota">Fluydra · versão <b id="versaoApp">${esc(document.querySelector('meta[name=fluydra-versao]')?.content || 'dev')}</b> · ${estado.amostras.length.toLocaleString('pt-BR')} registros</p>`;
+      <p class="rodape-nota">Fluydra · versão <b id="versaoApp">${esc(DESKTOP ? `${DESKTOP.versao} (computador)` : document.querySelector('meta[name=fluydra-versao]')?.content || 'dev')}</b>${DESKTOP ? ' · dados salvos em arquivo no computador, com cópia automática por dia (menu Arquivo)' : ''} · ${estado.amostras.length.toLocaleString('pt-BR')} registros</p>`;
     const salvarCfg = (k, v, msg) => { if (v === '' || v === null) delete estado.cfg[k]; else estado.cfg[k] = v; salvar(); aviso(msg); };
     $('#cfgMeta').addEventListener('change', (e) => { const v = Number(e.target.value); if (v >= 5 && v <= 11) salvarCfg('metaSono', v, 'Meta de sono atualizada'); });
     $('#cfgNasc').addEventListener('change', (e) => salvarCfg('nascimento', e.target.value, 'Data de nascimento salva'));
@@ -1029,7 +1038,7 @@
     if (acao === 'guia') abrirDetalhe('guia');
     else if (acao === 'relatorio') { if (!semDados()) abrirDetalhe('relatorio'); }
     else if (acao === 'tendencias') { if (!semDados()) abrirDetalhe('tendencias'); }
-    else if (acao === 'imprimir') window.print();
+    else if (acao === 'imprimir') { if (DESKTOP) DESKTOP.savePDF(`Relatorio-Fluydra-${hoje()}.pdf`).then((r) => { if (r && r.saved) aviso('PDF salvo em ' + r.path); }); else window.print(); }
     else if (acao === 'limparExemplo') limparExemplo();
     else if (acao === 'atualizarApp') atualizarApp();
     else if (acao === 'importarHelyx') $('#arquivo').click();
@@ -1232,6 +1241,18 @@ ENERGIA|2026-12-19T00:00:00-03:00|2026-12-19T23:59:59-03:00|612 kcal</pre>
     try { localStorage.setItem('fluydra.tema', t); } catch (_) {}
     document.querySelector('meta[name=theme-color]').content = t === 'holo' ? '#020b1f' : '#101518';
   }
+
+  // computador: avisa quando há instalador mais novo na página Releases
+  if (DESKTOP) setTimeout(async () => {
+    try {
+      const r = await fetch('https://api.github.com/repos/almircs/fluydra/releases/latest');
+      if (!r.ok) return;
+      const j = await r.json();
+      const nova = String(j.tag_name || '').replace(/^v/, '');
+      const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+      if (nova && cmp(nova, DESKTOP.versao) > 0) aviso(`Versão ${nova} disponível: Mais → Buscar atualização do app`);
+    } catch (_) {}
+  }, 3000);
 
   // ---------- início ----------
   aplicarTema();

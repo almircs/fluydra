@@ -1,0 +1,117 @@
+name: Gerar instaladores (Windows e Mac)
+
+# Roda sozinho a cada atualização do app (envio para a branch main) ou manualmente
+# pela aba Actions. Cada versão ganha um número novo e os instaladores vão direto
+# para a página "Releases" do repositório.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'styles.css'
+      - 'core.js'
+      - 'saude-export.js'
+      - 'app.js'
+      - 'icons/**'
+      - 'desktop/**'
+      - '.github/workflows/instaladores.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instaladores
+  cancel-in-progress: true
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.v.outputs.versao }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Testes dos cálculos
+        run: node tests/teste-core.js
+      - id: v
+        name: Criar a versão na página Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASE=$(node -p "require('./desktop/package.json').version.split('.').slice(0,2).join('.')")
+          VER="$BASE.${{ github.run_number }}"
+          TAG="v$VER"
+          echo "versao=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Fluydra $VER" --notes-file .github/notas-da-versao.md --latest
+
+  windows:
+    needs: preparar
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copiar o app para dentro do programa
+        run: |
+          mkdir -p app
+          cp ../index.html ../styles.css ../core.js ../saude-export.js ../app.js ../manifest.webmanifest app/
+          cp -r ../icons app/
+          sed -i "s/name=\"fluydra-versao\" content=\"dev\"/name=\"fluydra-versao\" content=\"${{ needs.preparar.outputs.versao }}\"/" app/index.html
+          npm pkg set version=${{ needs.preparar.outputs.versao }}
+      - run: npm install
+      - name: Gerar instalador do Windows
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Enviar para a página Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/*.exe "Instalar-Fluydra-Windows.exe"
+          gh release upload "${{ needs.preparar.outputs.tag }}" "Instalar-Fluydra-Windows.exe" --clobber
+
+  mac:
+    needs: preparar
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copiar o app para dentro do programa
+        run: |
+          mkdir -p app
+          cp ../index.html ../styles.css ../core.js ../saude-export.js ../app.js ../manifest.webmanifest app/
+          cp -r ../icons app/
+          sed -i '' "s/name=\"fluydra-versao\" content=\"dev\"/name=\"fluydra-versao\" content=\"${{ needs.preparar.outputs.versao }}\"/" app/index.html
+          npm pkg set version=${{ needs.preparar.outputs.versao }}
+      - run: npm install
+      - name: Montar o app para Mac (Intel e chip Apple)
+        run: npx electron-builder --mac dir --x64 --arm64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Assinar (ad-hoc), compactar e enviar para a página Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for d in dist/mac dist/mac-arm64; do
+            codesign --force --deep --sign - "$d/Fluydra.app"
+            codesign --verify --deep "$d/Fluydra.app"
+          done
+          ditto -c -k --keepParent dist/mac-arm64/Fluydra.app "Fluydra-Mac-chip-Apple-M1-a-M4.zip"
+          ditto -c -k --keepParent dist/mac/Fluydra.app "Fluydra-Mac-Intel.zip"
+          gh release upload "${{ needs.preparar.outputs.tag }}" Fluydra-Mac-chip-Apple-M1-a-M4.zip Fluydra-Mac-Intel.zip --clobber
