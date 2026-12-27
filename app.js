@@ -68,11 +68,11 @@
   function irPara(tela) {
     telaAtual = tela;
     $$('.tela').forEach((t) => t.classList.toggle('ativa', t.id === 'tela-' + tela));
-    $$('.abas button').forEach((b) => b.classList.toggle('ativo', b.dataset.tela === tela));
+    $$('.abas button, .menu-topo button').forEach((b) => b.classList.toggle('ativo', b.dataset.tela === tela));
     desenhar();
     window.scrollTo(0, 0);
   }
-  $$('.abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tela)));
+  $$('.abas button, .menu-topo button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tela)));
   function desenhar() {
     const ks = Object.keys(dias).sort();
     $('#diaNome').textContent = diaAtual === hoje() ? 'Hoje' : diaAtual === C.somaDias(hoje(), -1) ? 'Ontem' : fmtData(diaAtual, { weekday: 'long' }).replace('-feira', '');
