@@ -593,6 +593,66 @@
       <p class="sub" style="margin:8px 0 0">Ponto verde = dentro da sua faixa (últimos 30 dias). Quando não há medição no dia, aparece o último valor, com a data.</p></div>`;
   }
 
+  // ---------- Coração, corpo e mobilidade ----------
+  function alturaCm() {
+    if (estado.cfg.altura) return estado.cfg.altura;
+    for (let i = 0; i < 3650; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x && Number.isFinite(x.x?.altura)) return x.x.altura; }
+    return null;
+  }
+  function cartaoCoracaoCorpo() {
+    const R = (f, n) => C.resumoCampo(dias, diaAtual, f, n);
+    const idade = C.idadeDe(estado.cfg, diaAtual);
+    const itens = [];
+    const quando = (u) => (u.data === diaAtual ? 'hoje' : fmtData(u.data, { day: '2-digit', month: '2-digit', year: u.data.slice(0, 4) === diaAtual.slice(0, 4) ? undefined : '2-digit' }));
+    const add = (rot, u, txt, un, ref, cor) => itens.push(`<div class="mini"><div class="rot">${rot}</div><div class="v" ${cor ? `style="color:${cor}"` : ''}>${txt}${un ? `<small>${un}</small>` : ''}</div><div class="ref-mini">${ref}</div><div class="rot" style="margin-top:2px">${quando(u)}</div></div>`);
+    const bom = 'var(--rec-bom)', medio = 'var(--rec-medio)', ruim = 'var(--rec-ruim)';
+
+    const fccam = R((x) => x.x.fccam);
+    if (fccam.ultimo) add('FC caminhando', fccam.ultimo, fmtV(fccam.ultimo.v, 0), 'bpm', Number.isFinite(fccam.media) ? `menor = melhor · média 30d ${fmtV(fccam.media, 0)}` : 'menor = melhor');
+    const fcrec = R((x) => x.x.fcrec, 60);
+    if (fcrec.ultimo) add('Recup. cardíaca', fcrec.ultimo, fmtV(fcrec.ultimo.v, 0), 'bpm', 'ref: queda acima de 12', fcrec.ultimo.v > 12 ? bom : ruim);
+    const pas = R((x) => x.x.pas, 60), pad = R((x) => x.x.pad, 60);
+    if (pas.ultimo && pad.ultimo) { const a = pas.ultimo.v, b = pad.ultimo.v; add('Pressão', pas.ultimo, `${Math.round(a)}/${Math.round(b)}`, 'mmHg', 'ideal abaixo de 120/80', a >= 140 || b >= 90 ? ruim : a >= 120 || b >= 80 ? medio : bom); }
+    const vo2 = R((x) => x.vo2max, 365);
+    if (vo2.ultimo) { const esp = idade ? 47 - 0.32 * (idade - 20) : null; add('VO₂ máx.', vo2.ultimo, fmtV(vo2.ultimo.v, 1), '', esp ? `ref p/ idade: ${fmtV(esp, 0)} ou mais` : 'maior = melhor', esp ? (vo2.ultimo.v >= esp ? bom : medio) : ''); }
+    const peso = R((x) => x.x.peso, 3650);
+    const alt = alturaCm();
+    if (peso.ultimo) {
+      const faixa = alt ? `peso saudável p/ ${fmtV(alt, 0)} cm: ${fmtV(18.5 * (alt / 100) ** 2, 0)}–${fmtV(24.9 * (alt / 100) ** 2, 0)} kg` : 'informe a altura em Mais';
+      add('Peso', peso.ultimo, fmtV(peso.ultimo.v, 1), 'kg', faixa);
+    }
+    // IMC: o do app Saúde, ou calculado pelo peso e altura
+    const imcReg = R((x) => x.x.imc, 3650);
+    let imc = null, imcU = null;
+    if (imcReg.ultimo && (!peso.ultimo || imcReg.ultimo.data >= peso.ultimo.data)) { imc = imcReg.ultimo.v; imcU = imcReg.ultimo; }
+    else if (peso.ultimo && alt) { imc = peso.ultimo.v / (alt / 100) ** 2; imcU = peso.ultimo; }
+    if (imc) {
+      const cls = imc < 18.5 ? ['abaixo do peso', medio] : imc < 25 ? ['peso normal', bom] : imc < 30 ? ['sobrepeso', medio] : ['obesidade', ruim];
+      add('IMC', imcU, fmtV(imc, 1), '', `${cls[0]} · ref 18,5–24,9`, cls[1]);
+    }
+    const vel = R((x) => x.x.velcam);
+    if (vel.ultimo) add('Velocidade', vel.ultimo, fmtV(vel.ultimo.v, 1), 'km/h', 'ref 3,6 ou mais', vel.ultimo.v >= 3.6 ? bom : ruim);
+    const est = R((x) => x.x.estab);
+    if (est.ultimo) add('Estabilidade', est.ultimo, fmtV(est.ultimo.v, 0), '%', 'maior = menor risco de queda');
+    const gli = R((x) => x.x.glicose, 60);
+    if (gli.ultimo) add('Glicemia', gli.ultimo, fmtV(gli.ultimo.v, 0), 'mg/dL', 'jejum 70–99', gli.ultimo.v >= 126 ? ruim : gli.ultimo.v >= 100 ? medio : bom);
+    if (!itens.length) return '';
+    return `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Coração, corpo e mobilidade</span><span class="seta">›</span></div><div class="grade2">${itens.join('')}</div>
+      <p class="sub" style="margin:8px 0 0">Referências gerais para adultos. Data embaixo de cada valor: quando foi medido.</p></div>`;
+  }
+
+  // mostrador de frequência respiratória (último valor medido, com referência 12–20 rpm)
+  function mostradorRespiracao() {
+    let u = null;
+    for (let i = 0; i < 365 && !u; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x && Number.isFinite(x.respiracao)) u = { v: x.respiracao, data: x.data, hoje: i === 0 }; }
+    if (!u) return `<button class="mostrador" data-ir="saude">${anel(NaN, '', '–')}<div class="nome">RESPIRAÇÃO</div><div class="estado">sem dados</div><div class="ref">ref 12–20 rpm</div></button>`;
+    const dentro = u.v >= 12 && u.v <= 20;
+    const cor = dentro ? 'var(--rec-bom)' : 'var(--rec-ruim)';
+    // anel: escala 0–30 rpm
+    return `<button class="mostrador" data-ir="saude">${anel(u.v / 30, cor, n1(u.v))}<div class="nome">RESPIRAÇÃO</div>
+      <div class="estado">${n1(u.v)} rpm · ${dentro ? 'normal' : u.v < 12 ? 'abaixo da ref.' : 'acima da ref.'}${u.hoje ? '' : ` · ${fmtData(u.data, { day: '2-digit', month: '2-digit' })}`}</div><div class="ref">ref 12–20 rpm (no sono)</div></button>`;
+  }
+
   // ---------- INÍCIO ----------
   function desenharInicio() {
     const el = $('#tela-inicio');
@@ -607,7 +667,7 @@
     const B = { avisos: '', holo: '', dials: '', vitais: '', estresse: '', semana: '', atividade: '', noite: '', plano: '', esforco: '', mais: '', coach: '' };
     B.holo = (estado.cfg.tema || 'holo') === 'holo' ? painelHolo(r) : '';
     B.dials = `<div class="mostradores">
-      <button class="mostrador" data-det="sono">${anel(r.sono ? r.sono.desempenho / 100 : NaN, 'var(--sono)', r.sono ? r.sono.desempenho + '%' : '–')}<div class="nome">SONO</div><div class="estado">${d.sono ? C.hm(d.sono.minutos) : 'sem dados'}</div><div class="ref">ref ${refSono()} · ≥85%</div></button>
+      ${mostradorRespiracao()}
       <button class="mostrador" data-det="recuperacao">${anel(r.recuperacao ? r.recuperacao.nota / 100 : NaN, r.recuperacao ? COR_REC[r.recuperacao.nivel] : '', r.recuperacao ? r.recuperacao.nota + '%' : '–')}<div class="nome">RECUPERAÇÃO</div><div class="estado">${r.recuperacao ? TXT_REC[r.recuperacao.nivel] : r.calibrando ? 'calibrando' : 'sem dados'}</div><div class="ref">bom ≥67 · baixo &lt;34</div></button>
       <button class="mostrador" data-det="esforco">${anel(e ? e.valor / 21 : NaN, 'var(--esforco)', e ? n1(e.valor) : '–')}<div class="nome">ESFORÇO</div><div class="estado">${e ? (e.valor >= 18 ? 'Máximo' : e.valor >= 14 ? 'Alto' : e.valor >= 10 ? 'Moderado' : 'Leve') : 'sem dados'}</div><div class="ref">${r.esforcoAlvo ? `hoje ${r.esforcoAlvo[0]}–${r.esforcoAlvo[1]}` : 'escala 0–21'}</div></button>
     </div>`;
@@ -705,22 +765,8 @@
         <div class="treino-n" style="margin-top:6px"><span>${C.hm(ult.min || 0)}</span>${ult.kcal ? `<span>${ult.kcal} kcal</span>` : ''}${ult.dist ? `<span>${n1(ult.dist)} km</span>` : ''}${ult.fcMed ? `<span>FC média ${ult.fcMed}${ult.fcMax ? ` · máx. ${ult.fcMax}` : ''}</span>` : ''}</div></div>`;
     }
 
-    // Coração e corpo (últimos valores)
-    {
-      const R = (f, n) => C.resumoCampo(dias, diaAtual, f, n);
-      const itens = [];
-      const add = (rot, r, casas, un, cor) => { if (r.ultimo) itens.push(`<div class="mini"><div class="rot">${rot}</div><div class="v" ${cor ? `style="color:${cor}"` : ''}>${fmtV(r.ultimo.v, casas)}<small>${un}</small></div><div class="rot" style="margin-top:2px">${r.ultimo.data === diaAtual ? 'hoje' : fmtData(r.ultimo.data, { day: '2-digit', month: '2-digit' })}</div></div>`); };
-      add('FC caminhando', R((x) => x.x.fccam), 0, 'bpm');
-      add('Recup. cardíaca', R((x) => x.x.fcrec, 60), 0, 'bpm');
-      const pas = R((x) => x.x.pas, 60), pad = R((x) => x.x.pad, 60);
-      if (pas.ultimo && pad.ultimo) { const s2 = pas.ultimo.v, d2 = pad.ultimo.v; itens.push(`<div class="mini"><div class="rot">Pressão</div><div class="v" style="color:${s2 >= 140 || d2 >= 90 ? 'var(--rec-ruim)' : s2 >= 120 || d2 >= 80 ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${Math.round(s2)}/${Math.round(d2)}</div><div class="rot" style="margin-top:2px">${fmtData(pas.ultimo.data, { day: '2-digit', month: '2-digit' })}</div></div>`); }
-      add('VO₂ máx.', R((x) => x.vo2max, 120), 1, '');
-      add('Peso', R((x) => x.x.peso, 120), 1, 'kg');
-      add('Velocidade', R((x) => x.x.velcam), 1, 'km/h');
-      add('Estabilidade', R((x) => x.x.estab), 0, '%');
-      add('Glicemia', R((x) => x.x.glicose, 60), 0, 'mg/dL');
-      if (itens.length) B.mais += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Coração, corpo e mobilidade</span><span class="seta">›</span></div><div class="grade2">${itens.join('')}</div></div>`;
-    }
+    // Coração, corpo e mobilidade (últimos valores, com referência)
+    B.mais += cartaoCoracaoCorpo();
 
     // Metas e sequências
     const mts = C.metas(dias, diaAtual, metasCfg());
@@ -736,29 +782,21 @@
       <div class="grande" style="font-size:22px">${fmtData(prox.date, { weekday: 'long', day: '2-digit', month: 'long' })}${prox.time ? ` · ${prox.time}` : ''}</div>
       <p class="sub" style="margin:4px 0 0">${esc([prox.specialty, prox.medico, prox.location].filter(Boolean).join(' · ') || 'Consulta')} — do Helyx. O relatório para o médico está em Mais.</p></div>`;
 
-    // Descobertas
-    const desc = descobertasCache();
-    if (desc.length) B.mais += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Descobertas</span><span class="seta">›</span></div>
-      ${desc.slice(0, 2).map((x) => `<p style="margin:0 0 8px"><span style="color:${x.positivo ? 'var(--rec-bom)' : 'var(--rec-medio)'}">◆</span> ${esc(x.texto)}</p>`).join('')}</div>`;
-
     // Diário
     const resp = estado.diario[diaAtual];
     if (!resp || !Object.keys(resp).length) B.mais += `<div class="cartao toque" data-ir="diario"><div class="cartao-topo"><span class="rot-maiusc">Diário</span><span class="seta">›</span></div><p class="sub" style="margin:0">Responda em 20 segundos o que você fez ontem (café, álcool, tela, treino…). Com o tempo o Fluydra mostra o que mais afeta a sua recuperação.</p></div>`;
 
-    B.coach = `<h3 class="secao">Coach</h3><div class="dicas">${r.dicas.map((x) => `<div class="dica"><span class="ic" style="background:${x.tipo === 'alerta' ? 'var(--rec-ruim)' : x.tipo === 'aviso' ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${x.tipo === 'bom' ? '✓' : '!'}</span><div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p></div></div>`).join('')}</div>
-      <p class="rodape-nota">O Fluydra não é um dispositivo médico. As notas são estimativas comparadas com o seu próprio normal.</p>`;
-    // coach curto para a faixa (a primeira dica)
-    const d1 = r.dicas[0];
-    const coachCurto = d1 ? `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:6px">Coach</div><b>${esc(d1.titulo)}</b><p class="sub" style="margin:4px 0 0">${esc(d1.texto)}</p></div>` : '';
-    el.innerHTML = `${B.avisos ? `<div class="ini-avisos">${B.avisos}</div>` : ''}
-      <div class="ini-topo">
+    B.coach = `<h3 class="secao">Coach</h3><div class="dicas">${r.dicas.map((x) => `<div class="dica"><span class="ic" style="background:${x.tipo === 'alerta' ? 'var(--rec-ruim)' : x.tipo === 'aviso' ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${x.tipo === 'bom' ? '✓' : '!'}</span><div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p></div></div>`).join('')}</div>`;
+    el.innerHTML = `<div class="ini-topo">
         <div class="ini-esq">${B.vitais}${B.estresse}</div>
         <div class="ini-centro">${B.holo}${B.dials}</div>
         <div class="ini-dir">${B.semana}${B.atividade}</div>
       </div>
-      <div class="ini-faixa">${B.noite}${B.plano}${B.esforco}${coachCurto}</div>
+      <div class="ini-faixa">${B.noite}${B.plano}${B.esforco}</div>
       <div class="ini-mais">${B.mais}</div>
-      ${B.coach}`;
+      ${B.coach}
+      ${B.avisos ? `<h3 class="secao">Avisos</h3><div class="ini-avisos">${B.avisos}</div>` : ''}
+      <p class="rodape-nota">O Fluydra não é um dispositivo médico. As notas são estimativas comparadas com o seu próprio normal.</p>`;
   }
 
   // ---------- resumo da semana ----------
@@ -1111,6 +1149,7 @@
         <label class="campo">Data de nascimento<input type="date" id="cfgNasc" value="${c.nascimento || ''}"></label>
         <label class="campo">Horário de acordar<input type="time" id="cfgAcordar" value="${c.acordar || ''}" placeholder="automático"></label>
         <label class="campo">Tema<select id="cfgTema"><option value="holo">Holográfico</option><option value="classico">Clássico</option></select></label>
+        <label class="campo">Altura (cm, para o IMC)<input type="number" id="cfgAltura" min="100" max="230" step="1" value="${c.altura || ''}" placeholder="${alturaCm() ? Math.round(alturaCm()) + ' (do app Saúde)' : 'ex.: 172'}"></label>
         <label class="campo">Meta de passos<input type="number" id="cfgPassos" min="1000" max="30000" step="500" value="${c.metaPassos || 7500}"></label>
         <label class="campo">Meta de exercício (min)<input type="number" id="cfgEx" min="5" max="180" step="5" value="${c.metaExercicio || 30}"></label>
         <label class="campo">Deitar até<input type="time" id="cfgDeitar" value="${c.metaDeitar || '23:00'}"></label>
@@ -1144,6 +1183,7 @@
     $('#cfgAcordar').addEventListener('change', (e) => salvarCfg('acordar', e.target.value, 'Horário de acordar salvo'));
     $('#cfgTema').value = estado.cfg.tema || 'holo';
     $('#cfgTema').addEventListener('change', (e) => { estado.cfg.tema = e.target.value; salvar(); aplicarTema(); aviso('Tema alterado'); });
+    $('#cfgAltura').addEventListener('change', (e) => salvarCfg('altura', Number(e.target.value) || '', 'Altura salva'));
     $('#cfgPassos').addEventListener('change', (e) => salvarCfg('metaPassos', Number(e.target.value) || '', 'Meta de passos salva'));
     $('#cfgEx').addEventListener('change', (e) => salvarCfg('metaExercicio', Number(e.target.value) || '', 'Meta de exercício salva'));
     $('#cfgDeitar').addEventListener('change', (e) => salvarCfg('metaDeitar', e.target.value, 'Horário de deitar salvo'));

@@ -35,6 +35,7 @@
     HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances: 'disturb',
     HKQuantityTypeIdentifierBodyMass: 'peso',
     HKQuantityTypeIdentifierBodyMassIndex: 'imc',
+    HKQuantityTypeIdentifierHeight: 'altura',
     HKQuantityTypeIdentifierBodyFatPercentage: 'gordura',
     HKQuantityTypeIdentifierBloodPressureSystolic: 'pas',
     HKQuantityTypeIdentifierBloodPressureDiastolic: 'pad',
@@ -46,7 +47,7 @@
   const ALERTAS = { HKCategoryTypeIdentifierHighHeartRateEvent: 'alta', HKCategoryTypeIdentifierLowHeartRateEvent: 'baixa', HKCategoryTypeIdentifierIrregularHeartRhythmEvent: 'irregular', HKCategoryTypeIdentifierSleepApneaEvent: 'apneia' };
   const SOMA_DIA = { passos: 1, energia: 1, exercicio: 1, luz: 1, empe: 1, agua: 1, cafeina: 1, mente: 1 };
   const MEDIA_DIA = { fccam: 1, fcrec: 1, estab: 1, velcam: 1, passo: 1, assim: 1, apoio: 1, escada: 1, c6min: 1, ruido: 1, fone: 1, disturb: 1, pas: 1, pad: 1, glicose: 1 };
-  const ULTIMO_DIA = { peso: 1, imc: 1, gordura: 1 };
+  const ULTIMO_DIA = { peso: 1, imc: 1, gordura: 1, altura: 1 };
   const DIA_SONO = { disturb: 1 };
   // conversões de unidade para as do Fluydra
   function converter(tipo, v, un) {
@@ -56,6 +57,7 @@
     if (tipo === 'passo') return un === 'm' ? v * 100 : un === 'in' ? v * 2.54 : v; // cm
     if (tipo === 'escada') return un === 'ft/s' ? v * 0.3048 : v; // m/s
     if (tipo === 'c6min') return un === 'km' ? v * 1000 : un === 'ft' ? v * 0.3048 : v; // m
+    if (tipo === 'altura') return un === 'm' ? v * 100 : un === 'in' ? v * 2.54 : un === 'ft' ? v * 30.48 : v; // cm
     if (tipo === 'peso') return un === 'lb' ? v * 0.4536 : un === 'g' ? v / 1000 : v; // kg
     if (tipo === 'glicose') return /mmol/i.test(un) ? v * 18.016 : v; // mg/dL
     if (tipo === 'agua') return un === 'L' ? v * 1000 : /fl_oz/.test(un) ? v * 29.57 : v; // mL

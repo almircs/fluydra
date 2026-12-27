@@ -505,3 +505,5 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
   #tela-saude.ativa { column-count: 3; }
   #grafDet { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.ref-mini { font-size: 10.5px; color: var(--texto2); margin-top: 3px; line-height: 1.3; }

@@ -25,7 +25,7 @@
     ASSIM: 'assim', ASSIMETRIA: 'assim', APOIO: 'apoio', APOIO_DUPLO: 'apoio', ESCADA: 'escada', C6MIN: 'c6min',
     LUZ: 'luz', LUZ_DO_DIA: 'luz', EMPE: 'empe', EM_PE: 'empe', RUIDO: 'ruido', FONE: 'fone',
     MENTE: 'mente', ATENCAO_PLENA: 'mente', HUMOR: 'humor', DISTURB: 'disturb', DISTURBIOS: 'disturb',
-    PESO: 'peso', IMC: 'imc', GORDURA: 'gordura', PAS: 'pas', SISTOLICA: 'pas', PAD: 'pad', DIASTOLICA: 'pad',
+    PESO: 'peso', IMC: 'imc', ALTURA: 'altura', GORDURA: 'gordura', PAS: 'pas', SISTOLICA: 'pas', PAD: 'pad', DIASTOLICA: 'pad',
     GLICOSE: 'glicose', GLICEMIA: 'glicose', AGUA: 'agua', CAFEINA: 'cafeina',
     TREINO: 'treino', ALERTA: 'alerta', ECG: 'ecg', ANEIS: 'aneis',
   };
@@ -33,7 +33,7 @@
   const EXTRAS = {
     fccam: 'media', fcrec: 'media', estab: 'media', velcam: 'media', passo: 'media', assim: 'media', apoio: 'media', escada: 'media', c6min: 'media',
     luz: 'soma', empe: 'soma', ruido: 'media', fone: 'media', mente: 'soma', humor: 'media', disturb: 'media',
-    peso: 'ultimo', imc: 'ultimo', gordura: 'ultimo', pas: 'media', pad: 'media', glicose: 'media', agua: 'soma', cafeina: 'soma',
+    peso: 'ultimo', imc: 'ultimo', gordura: 'ultimo', altura: 'ultimo', pas: 'media', pad: 'media', glicose: 'media', agua: 'soma', cafeina: 'soma',
   };
   const DIA_DO_SONO = { disturb: 1, resp: 1, spo2: 1, temp: 1 };
   const PERCENT = { estab: 1, assim: 1, apoio: 1, gordura: 1 };
