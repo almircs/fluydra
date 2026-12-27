@@ -529,7 +529,7 @@
     };
     const naFaixa = mon.filter((m) => m.status === 'normal').length, medidos = mon.filter((m) => m.status === 'normal' || m.status === 'fora').length;
     return `<div class="holo-painel" style="--corpo:${cor}">
-      <div class="holo-cab"><span>SCAN // ${fmtData(diaAtual, { day: '2-digit', month: '2-digit' })}</span><span>${medidos ? `${naFaixa}/${medidos} NA FAIXA` : 'CALIBRANDO'}</span></div>
+      <div class="holo-cab"><span>SCAN // ${fmtData(diaAtual, { day: '2-digit', month: '2-digit' })}</span><span>${r.recuperacao ? 'RECUPERAÇÃO ' + TXT_REC[r.recuperacao.nivel].toUpperCase() : medidos ? `${naFaixa}/${medidos} NA FAIXA` : 'CALIBRANDO'}</span></div>
       <div class="holo-palco">
         <svg class="holo-svg" viewBox="0 0 200 420" aria-hidden="true">
           <defs>
@@ -555,11 +555,42 @@
             <path d="${CORPO}" fill="none" stroke="var(--corpo)" stroke-width="1.2" stroke-linejoin="round"/>
           </g>
         </svg>
-        ${chip(v('hrv'), 'p1')}${chip(v('fcRepouso'), 'p2')}${chip(v('respiracao'), 'p3')}${chip(v('oxigenio'), 'p4')}${chip(v('temperatura'), 'p5')}
-        <div class="holo-chip p6 ${d.passos >= 7500 ? 'ok' : ''}"><span>Passos</span><b>${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</b><em>ref 7.500+<br>ideal 10.000</em></div>
+        <div class="holo-resumo esq">Recuperação ${r.recuperacao ? r.recuperacao.nota + '%' : '--'} · HRV ${n0(d.hrv)} ms<br>FC repouso ${n0(d.fcRepouso)} bpm · Sono ${d.sono ? C.hm(d.sono.minutos) : '--'}</div>
+        <div class="holo-resumo dir">Esforço ${r.esforco ? n1(r.esforco.valor) : '--'} / 21<br>Passos ${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</div>
       </div>
       <div class="holo-onda" aria-hidden="true">${Array.from({ length: 48 }, (_, i) => `<i style="height:${(18 + 70 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.21))).toFixed(0)}%;animation-delay:${(i * 0.04).toFixed(2)}s"></i>`).join('')}</div>
     </div>`;
+  }
+
+  // ---------- cartão de sinais vitais ----------
+  function cartaoVitais(dHoje) {
+    const k = diaAtual;
+    const mon = C.monitorSaude(dias, k);
+    const ultimo = (f) => { for (let i = 0; i < 120; i++) { const x = dias[C.somaDias(k, -i)]; if (x) { const v = f(x); if (Number.isFinite(v)) return { v, data: x.data, hoje: i === 0 }; } } return null; };
+    const faixa = (f, piso) => { const v = []; for (let i = 1; i <= 30; i++) { const x = dias[C.somaDias(k, -i)]; if (x) { const y = f(x); if (Number.isFinite(y)) v.push(y); } } if (v.length < 5) return null; const m = v.reduce((a, b) => a + b, 0) / v.length; const sd = Math.max(Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)), piso); return [m - 2 * sd, m + 2 * sd]; };
+    const linhas = mon.map((m) => ({ nome: m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'Oxigênio (SpO₂)').replace('Temperatura do pulso', 'Temp. do pulso'), un: m.un, casas: m.casas, faixa: m.faixa, ref: REF[m.k], ult: ultimo((x) => x[m.k]), k: m.k }));
+    const fccam = ultimo((x) => x.x.fccam), vel = ultimo((x) => x.x.velcam);
+    if (fccam) linhas.push({ nome: 'FC caminhando', un: 'bpm', casas: 0, faixa: faixa((x) => x.x.fccam, 2), ult: fccam, ref: null });
+    if (vel) linhas.push({ nome: 'Velocidade ao caminhar', un: 'km/h', casas: 1, faixa: faixa((x) => x.x.velcam, 0.15), ult: vel, ref: { txt: '≥ 3,6', min: 3.6, max: 99 } });
+    let ok = 0, medidos = 0;
+    const html = linhas.map((l) => {
+      const v = l.ult ? l.ult.v : NaN;
+      const fora = l.faixa && Number.isFinite(v) && (v < l.faixa[0] || v > l.faixa[1]);
+      const foraG = l.ref && l.ref.min !== undefined && Number.isFinite(v) && (v < l.ref.min || v > l.ref.max) && l.k !== 'fcRepouso';
+      const antigo = l.ult && !l.ult.hoje;
+      if (l.ult && l.ult.hoje && l.faixa) { medidos++; if (!fora && !foraG) ok++; }
+      const cor = !l.ult ? 'var(--texto2)' : antigo ? 'var(--texto2)' : fora || foraG ? 'var(--rec-ruim)' : l.faixa ? 'var(--rec-bom)' : 'var(--texto)';
+      let barra = '';
+      if (l.faixa && Number.isFinite(v)) {
+        const [a, b] = l.faixa, larg = b - a, mn = a - larg / 2, mx = b + larg / 2;
+        barra = `<div class="vt-barra"><div class="vt-ok"></div><div class="vt-pt" style="left:${Math.max(2, Math.min(98, ((v - mn) / (mx - mn)) * 100))}%;background:${cor}"></div></div>`;
+      }
+      const refTxt = [l.ref && l.ref.min !== undefined ? `ref ${l.ref.txt}` : '', l.faixa ? `sua ${fmtV(l.faixa[0], l.casas)}–${fmtV(l.faixa[1], l.casas)}` : 'calibrando', antigo ? `<b style="color:var(--rec-medio)">último em ${fmtData(l.ult.data, { day: '2-digit', month: '2-digit' })}</b>` : ''].filter(Boolean).join(' · ');
+      return `<div class="vt-linha"><div class="vt-topo"><span class="vt-nome">${l.nome}</span><span class="vt-val" style="color:${antigo ? 'var(--texto)' : cor}">${l.ult ? fmtV(v, l.casas) : '--'} <small>${l.ult ? l.un : ''}</small></span></div>${barra}<div class="vt-ref">${refTxt}</div></div>`;
+    }).join('');
+    if (!html) return '';
+    return `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Sinais vitais</span>${medidos ? `<span class="chip ${ok === medidos ? 'ok' : 'fora'}">${ok}/${medidos} na faixa</span>` : '<span class="sub">sem medição hoje</span>'}</div>${html}
+      <p class="sub" style="margin:8px 0 0">Ponto verde = dentro da sua faixa (últimos 30 dias). Quando não há medição no dia, aparece o último valor, com a data.</p></div>`;
   }
 
   // ---------- INÍCIO ----------
@@ -573,50 +604,38 @@
     }
     const r = avaliar(diaAtual), d = r.dia;
     const e = r.esforco;
-    let h = (estado.cfg.tema || 'holo') === 'holo' ? painelHolo(r) : '';
-    h += `<div class="mostradores">
+    const B = { avisos: '', holo: '', dials: '', vitais: '', estresse: '', semana: '', atividade: '', noite: '', plano: '', esforco: '', mais: '', coach: '' };
+    B.holo = (estado.cfg.tema || 'holo') === 'holo' ? painelHolo(r) : '';
+    B.dials = `<div class="mostradores">
       <button class="mostrador" data-det="sono">${anel(r.sono ? r.sono.desempenho / 100 : NaN, 'var(--sono)', r.sono ? r.sono.desempenho + '%' : '–')}<div class="nome">SONO</div><div class="estado">${d.sono ? C.hm(d.sono.minutos) : 'sem dados'}</div><div class="ref">ref ${refSono()} · ≥85%</div></button>
       <button class="mostrador" data-det="recuperacao">${anel(r.recuperacao ? r.recuperacao.nota / 100 : NaN, r.recuperacao ? COR_REC[r.recuperacao.nivel] : '', r.recuperacao ? r.recuperacao.nota + '%' : '–')}<div class="nome">RECUPERAÇÃO</div><div class="estado">${r.recuperacao ? TXT_REC[r.recuperacao.nivel] : r.calibrando ? 'calibrando' : 'sem dados'}</div><div class="ref">bom ≥67 · baixo &lt;34</div></button>
       <button class="mostrador" data-det="esforco">${anel(e ? e.valor / 21 : NaN, 'var(--esforco)', e ? n1(e.valor) : '–')}<div class="nome">ESFORÇO</div><div class="estado">${e ? (e.valor >= 18 ? 'Máximo' : e.valor >= 14 ? 'Alto' : e.valor >= 10 ? 'Moderado' : 'Leve') : 'sem dados'}</div><div class="ref">${r.esforcoAlvo ? `hoje ${r.esforcoAlvo[0]}–${r.esforcoAlvo[1]}` : 'escala 0–21'}</div></button>
     </div>`;
 
-    {
-      const mon = C.monitorSaude(dias, diaAtual);
-      const linhas = mon.map((m) => {
-        const ref = REF[m.k];
-        const alerta = m.status === 'fora' || foraGeral(m.k, m.valor);
-        const cor = !Number.isFinite(m.valor) ? 'var(--texto2)' : alerta ? 'var(--rec-ruim)' : m.status === 'normal' ? 'var(--rec-bom)' : 'var(--texto)';
-        return `<tr><td>${m.nome.replace('Frequência respiratória', 'Respiração').replace('Oxigênio no sangue', 'Oxigênio (SpO₂)').replace('Temperatura do pulso', 'Temp. do pulso')}</td><td style="color:${cor};font-weight:750">${fmtV(m.valor, m.casas)} <small>${Number.isFinite(m.valor) ? m.un : ''}</small></td><td>${ref && ref.min !== undefined ? ref.txt : '—'}</td><td>${faixaTxt(m)}</td></tr>`;
-      });
-      linhas.push(`<tr><td>Sono</td><td style="font-weight:750">${d.sono ? C.hm(d.sono.minutos) : '--'}</td><td>${refSono()}</td><td>meta ${estado.cfg.metaSono} h</td></tr>`);
-      linhas.push(`<tr><td>Passos</td><td style="font-weight:750;color:${d.passos >= 7500 ? 'var(--rec-bom)' : 'var(--texto)'}">${d.passos ? Math.round(d.passos).toLocaleString('pt-BR') : '--'}</td><td>7.500+</td><td>—</td></tr>`);
-      h += `<div class="cartao tabela-ref"><div class="cartao-topo"><span class="rot-maiusc">Valores de hoje × referência</span></div>
-        <table><thead><tr><th>Medida</th><th>Hoje</th><th>Ref.<br>geral</th><th>Sua<br>faixa</th></tr></thead><tbody>${linhas.join('')}</tbody></table>
-        <p class="sub" style="margin:8px 0 0">Ref. geral: adultos em repouso. Sua faixa: seus últimos 30 dias. HRV e temperatura do pulso não têm uma faixa geral útil, por isso vale a sua. FC de repouso abaixo de 60 é comum em pessoas muito ativas.</p></div>`;
-    }
-    if (exemploMisturado()) h += `<div class="cartao aviso-sono"><div class="rot-maiusc">Dados de exemplo misturados</div>
+    B.vitais = cartaoVitais(d);
+    if (exemploMisturado()) B.avisos += `<div class="cartao aviso-sono"><div class="rot-maiusc">Dados de exemplo misturados</div>
       <p style="margin:6px 0 8px">Este aparelho tem dados de exemplo junto com os seus. Eles alteram as médias, as notas e as faixas.</p>
       <button class="btn largo" data-acao="limparExemplo">Remover dados de exemplo</button></div>`;
     {
       let noites = 0, comDados = 0;
       for (let i = 0; i < 14; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x) { comDados++; if (x.sono) noites++; } }
-      if (comDados >= 7 && noites <= 2) h += `<div class="cartao aviso-sono"><div class="rot-maiusc">O sono não está chegando</div>
+      if (comDados >= 7 && noites <= 2) B.avisos += `<div class="cartao aviso-sono"><div class="rot-maiusc">O sono não está chegando</div>
         <p style="margin:6px 0 4px">Nas últimas 2 semanas, chegaram dados do relógio, mas ${noites ? 'quase nenhuma noite de sono' : 'nenhuma noite de sono'}. Sem o sono, ficam de fora o Plano de sono, a nota de Sono e parte da Recuperação.</p>
         <ol class="sub" style="margin:4px 0 0;padding-left:18px"><li>No iPhone: app <b>Saúde → Sono → Configurar</b> (ou "Horário de Sono") e ligue <b>Rastrear o Sono com o Apple Watch</b>.</li>
         <li>Durma com o relógio, com pelo menos 30% de bateria (carregue antes de deitar, por exemplo no banho).</li>
         <li>O Watch precisa estar no <b>Foco Sono</b> (liga sozinho no horário configurado).</li></ol></div>`;
     }
-    if (r.calibrando) h += `<div class="cartao"><b>Aprendendo o seu normal</b><p class="sub" style="margin:4px 0 0">A recuperação compara HRV e FC de repouso com a sua média. ${r.calibrando.faltam ? `Faltam ${r.calibrando.faltam} dia(s) de dados.` : ''} Importe 30 dias no Atalho para começar já calibrado.</p></div>`;
+    if (r.calibrando) B.avisos += `<div class="cartao"><b>Aprendendo o seu normal</b><p class="sub" style="margin:4px 0 0">A recuperação compara HRV e FC de repouso com a sua média. ${r.calibrando.faltam ? `Faltam ${r.calibrando.faltam} dia(s) de dados.` : ''} Importe 30 dias no Atalho para começar já calibrado.</p></div>`;
 
     // Resumo da semana (7 dias × 7 dias anteriores, com minigráfico de 14 dias)
-    h += resumoSemana();
+    B.semana = resumoSemana();
 
     // Última noite
     if (d.sono) {
       const s2 = d.sono, est = s2.estagios;
       const partes = est ? [['profundo', est.profundo], ['essencial', est.essencial], ['rem', est.rem], ['acordado', s2.acordado]].filter((p) => p[1] > 0) : [];
       const tot = partes.reduce((a, p) => a + p[1], 0) || 1;
-      h += `<div class="cartao toque" data-det="sono"><div class="cartao-topo"><span class="rot-maiusc">Última noite</span><span class="seta">›</span></div>
+      B.noite = `<div class="cartao toque" data-det="sono"><div class="cartao-topo"><span class="rot-maiusc">Última noite</span><span class="seta">›</span></div>
         <div class="grade2">
           <div class="mini"><div class="rot">Dormiu</div><div class="v">${C.hm(s2.minutos)}</div></div>
           <div class="mini"><div class="rot">Deitou · acordou</div><div class="v" style="font-size:15px">${fmtHora(s2.deitar)} · ${fmtHora(s2.levantar)}</div></div>
@@ -629,7 +648,7 @@
     // Esforço sugerido
     if (r.esforcoAlvo) {
       const [a, b] = r.esforcoAlvo;
-      h += `<div class="cartao toque" data-det="esforco"><div class="cartao-topo"><span class="rot-maiusc">Esforço sugerido hoje</span><span class="seta">›</span></div>
+      B.esforco = `<div class="cartao toque" data-det="esforco"><div class="cartao-topo"><span class="rot-maiusc">Esforço sugerido hoje</span><span class="seta">›</span></div>
         <div class="grande">${a}–${b}<small>${e ? `agora ${n1(e.valor)}` : ''}</small></div>
         <div class="regua"><div class="faixa" style="left:${(a / 21) * 100}%;width:${((b - a) / 21) * 100}%"></div>${e ? `<div class="marcador" style="left:${(e.valor / 21) * 100}%"></div>` : ''}</div>
         <div class="regua-rot"><span>0 leve</span><span>10</span><span>14</span><span>21 máximo</span></div>
@@ -640,7 +659,7 @@
     const plano = diaAtual === hoje() ? C.planoSono(dias, diaAtual, estado.cfg) : null;
     if (plano && plano.opcoes) {
       const nec = plano.necessidade;
-      h += `<div class="cartao toque" data-det="sono"><div class="cartao-topo"><span class="rot-maiusc">Plano de sono para esta noite</span><span class="seta">›</span></div>
+      B.plano = `<div class="cartao toque" data-det="sono"><div class="cartao-topo"><span class="rot-maiusc">Plano de sono para esta noite</span><span class="seta">›</span></div>
         <div class="sub" style="margin-bottom:10px">Para acordar às <b style="color:var(--texto)">${plano.acordar}</b> você precisa de <b style="color:var(--texto)">${C.hm(nec.total)}</b> (meta ${C.hm(nec.base)}${nec.divida ? ` + dívida ${C.hm(nec.divida)}` : ''}${nec.esforco ? ` + esforço ${C.hm(nec.esforco)}` : ''})</div>
         <div class="plano">${plano.opcoes.map((o, i) => `<div class="opc ${i === 1 ? 'destaque' : ''}"><span>${o.nome} <span class="pct">${o.pct}%</span></span><span class="pct">${C.hm(o.horas)}</span><b>${o.deitar}</b></div>`).join('')}</div>
         <p class="sub" style="margin:8px 0 0">Horário para deitar, já contando ~15 min para pegar no sono.</p></div>`;
@@ -649,7 +668,7 @@
     // Estresse
     if (r.estresse) {
       const v = r.estresse.escala;
-      h += `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Monitor de estresse</span><button class="btn pequeno sec" data-acao="respirar">Respirar</button></div>
+      B.estresse = `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Monitor de estresse</span><button class="btn pequeno sec" data-acao="respirar">Respirar</button></div>
         <div class="grande">${n1(v)}<small>de 3 · ${v >= 2 ? 'alto' : v >= 1 ? 'moderado' : 'baixo'}</small></div>
         <div class="regua estresse"><div class="marcador" style="left:${(v / 3) * 100}%"></div></div>
         <div class="regua-rot"><span>0</span><span>1</span><span>2</span><span>3</span></div>
@@ -671,7 +690,7 @@
         if (Number.isFinite(da.x?.empe)) mi('Em pé', C.hm(da.x.empe), '');
         if (Number.isFinite(da.x?.luz)) mi('Luz do dia', Math.round(da.x.luz), 'min', da.x.luz >= 30 ? 'var(--rec-bom)' : '');
         const fcDia = Number.isFinite(da.fcMedia) ? `<p class="sub" style="margin:8px 0 0">Frequência cardíaca no dia: média ${n0(da.fcMedia)} · mín. ${n0(da.fcMin)} · máx. ${n0(da.fcMax)} bpm</p>` : '';
-        h += `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Atividade${ehOntem ? ' de ontem' : ''}</span><span class="seta">›</span></div>
+        B.atividade = `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Atividade${ehOntem ? ' de ontem' : ''}</span><span class="seta">›</span></div>
           ${da.aneis ? `<div class="aneis-mini">${aneisAtividade(da.aneis)}</div>` : ''}
           <div class="grade2">${it.join('')}</div>${fcDia}</div>`;
       }
@@ -681,7 +700,7 @@
     {
       let ult = null;
       for (let i = 0; i < 30 && !ult; i++) { const x = dias[C.somaDias(diaAtual, -i)]; if (x && x.treinos && x.treinos.length) ult = x.treinos.slice().sort((a, b) => b.ini - a.ini)[0]; }
-      if (ult) h += `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Último treino</span><span class="seta">›</span></div>
+      if (ult) B.mais += `<div class="cartao toque" data-ir="treinos"><div class="cartao-topo"><span class="rot-maiusc">Último treino</span><span class="seta">›</span></div>
         <div class="grande" style="font-size:22px">${esc(ult.tipo)}<small>${fmtData(C.chaveDia(ult.ini), { weekday: 'short', day: '2-digit', month: '2-digit' })} ${fmtHora(ult.ini)}</small></div>
         <div class="treino-n" style="margin-top:6px"><span>${C.hm(ult.min || 0)}</span>${ult.kcal ? `<span>${ult.kcal} kcal</span>` : ''}${ult.dist ? `<span>${n1(ult.dist)} km</span>` : ''}${ult.fcMed ? `<span>FC média ${ult.fcMed}${ult.fcMax ? ` · máx. ${ult.fcMax}` : ''}</span>` : ''}</div></div>`;
     }
@@ -700,12 +719,12 @@
       add('Velocidade', R((x) => x.x.velcam), 1, 'km/h');
       add('Estabilidade', R((x) => x.x.estab), 0, '%');
       add('Glicemia', R((x) => x.x.glicose, 60), 0, 'mg/dL');
-      if (itens.length) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Coração, corpo e mobilidade</span><span class="seta">›</span></div><div class="grade2">${itens.join('')}</div></div>`;
+      if (itens.length) B.mais += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Coração, corpo e mobilidade</span><span class="seta">›</span></div><div class="grade2">${itens.join('')}</div></div>`;
     }
 
     // Metas e sequências
     const mts = C.metas(dias, diaAtual, metasCfg());
-    if (mts.length) h += `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Metas</span><span class="sub">últimos 7 dias</span></div>
+    if (mts.length) B.mais += `<div class="cartao"><div class="cartao-topo"><span class="rot-maiusc">Metas</span><span class="sub">últimos 7 dias</span></div>
       ${mts.map((g) => `<div class="meta"><span class="meta-st ${g.hoje === true ? 'ok' : g.hoje === false ? 'nao' : ''}">${g.hoje === true ? '✓' : g.hoje === false ? '✕' : '…'}</span>
         <span class="meta-nome">${g.nome}${g.sequencia >= 2 ? ` <span class="seq">🔥 ${g.sequencia} dias</span>` : ''}</span>
         <span class="meta-sem">${g.semana.map((v) => `<i class="${v === true ? 'ok' : v === false ? 'nao' : ''}"></i>`).join('')}</span></div>`).join('')}
@@ -713,22 +732,33 @@
 
     // Próxima consulta (Helyx)
     const prox = proximaConsulta();
-    if (prox) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Próxima consulta</span><span class="seta">›</span></div>
+    if (prox) B.mais += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Próxima consulta</span><span class="seta">›</span></div>
       <div class="grande" style="font-size:22px">${fmtData(prox.date, { weekday: 'long', day: '2-digit', month: 'long' })}${prox.time ? ` · ${prox.time}` : ''}</div>
       <p class="sub" style="margin:4px 0 0">${esc([prox.specialty, prox.medico, prox.location].filter(Boolean).join(' · ') || 'Consulta')} — do Helyx. O relatório para o médico está em Mais.</p></div>`;
 
     // Descobertas
     const desc = descobertasCache();
-    if (desc.length) h += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Descobertas</span><span class="seta">›</span></div>
+    if (desc.length) B.mais += `<div class="cartao toque" data-ir="saude"><div class="cartao-topo"><span class="rot-maiusc">Descobertas</span><span class="seta">›</span></div>
       ${desc.slice(0, 2).map((x) => `<p style="margin:0 0 8px"><span style="color:${x.positivo ? 'var(--rec-bom)' : 'var(--rec-medio)'}">◆</span> ${esc(x.texto)}</p>`).join('')}</div>`;
 
     // Diário
     const resp = estado.diario[diaAtual];
-    if (!resp || !Object.keys(resp).length) h += `<div class="cartao toque" data-ir="diario"><div class="cartao-topo"><span class="rot-maiusc">Diário</span><span class="seta">›</span></div><p class="sub" style="margin:0">Responda em 20 segundos o que você fez ontem (café, álcool, tela, treino…). Com o tempo o Fluydra mostra o que mais afeta a sua recuperação.</p></div>`;
+    if (!resp || !Object.keys(resp).length) B.mais += `<div class="cartao toque" data-ir="diario"><div class="cartao-topo"><span class="rot-maiusc">Diário</span><span class="seta">›</span></div><p class="sub" style="margin:0">Responda em 20 segundos o que você fez ontem (café, álcool, tela, treino…). Com o tempo o Fluydra mostra o que mais afeta a sua recuperação.</p></div>`;
 
-    h += `<h3 class="secao">Coach</h3><div class="dicas">${r.dicas.map((x) => `<div class="dica"><span class="ic" style="background:${x.tipo === 'alerta' ? 'var(--rec-ruim)' : x.tipo === 'aviso' ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${x.tipo === 'bom' ? '✓' : '!'}</span><div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p></div></div>`).join('')}</div>
+    B.coach = `<h3 class="secao">Coach</h3><div class="dicas">${r.dicas.map((x) => `<div class="dica"><span class="ic" style="background:${x.tipo === 'alerta' ? 'var(--rec-ruim)' : x.tipo === 'aviso' ? 'var(--rec-medio)' : 'var(--rec-bom)'}">${x.tipo === 'bom' ? '✓' : '!'}</span><div><b>${esc(x.titulo)}</b><p>${esc(x.texto)}</p></div></div>`).join('')}</div>
       <p class="rodape-nota">O Fluydra não é um dispositivo médico. As notas são estimativas comparadas com o seu próprio normal.</p>`;
-    el.innerHTML = h;
+    // coach curto para a faixa (a primeira dica)
+    const d1 = r.dicas[0];
+    const coachCurto = d1 ? `<div class="cartao"><div class="rot-maiusc" style="margin-bottom:6px">Coach</div><b>${esc(d1.titulo)}</b><p class="sub" style="margin:4px 0 0">${esc(d1.texto)}</p></div>` : '';
+    el.innerHTML = `${B.avisos ? `<div class="ini-avisos">${B.avisos}</div>` : ''}
+      <div class="ini-topo">
+        <div class="ini-esq">${B.vitais}${B.estresse}</div>
+        <div class="ini-centro">${B.holo}${B.dials}</div>
+        <div class="ini-dir">${B.semana}${B.atividade}</div>
+      </div>
+      <div class="ini-faixa">${B.noite}${B.plano}${B.esforco}${coachCurto}</div>
+      <div class="ini-mais">${B.mais}</div>
+      ${B.coach}`;
   }
 
   // ---------- resumo da semana ----------
